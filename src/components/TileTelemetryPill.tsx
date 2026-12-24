@@ -2,6 +2,7 @@ import React from 'react';
 import { BUILDINGS, ITEMS } from '../sim/catalog';
 import type { TerrainType } from '../sim/types';
 import { useGameStore } from '../store/useGameStore';
+import { ItemIcon } from './ItemIcon';
 
 const TERRAIN_LABEL: Record<TerrainType, string> = {
   ground: '平地',
@@ -33,7 +34,10 @@ export const TileTelemetryPill: React.FC = () => {
       <span className="mono">({tile.q},{tile.r})</span>
       <span>{TERRAIN_LABEL[tile.terrain]}</span>
       {tile.ore && (
-        <span className="badge badge-blue">{ITEMS[tile.ore].name}</span>
+        <span className="badge badge-blue" style={{ gap: 4 }}>
+          <ItemIcon item={tile.ore} size={14} />
+          {ITEMS[tile.ore].name}
+        </span>
       )}
       {sec && !sec.unlocked && (
         <span className="badge badge-amber">未解锁 · {sec.name} ({sec.unlockCostCR} CR)</span>

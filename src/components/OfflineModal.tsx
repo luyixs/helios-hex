@@ -2,6 +2,7 @@ import React from 'react';
 import { ITEMS } from '../sim/catalog';
 import type { ItemId } from '../sim/types';
 import { useGameStore } from '../store/useGameStore';
+import { ItemIcon } from './ItemIcon';
 
 export const OfflineModal: React.FC = () => {
   const report = useGameStore((s) => s.offlineReport);
@@ -32,8 +33,8 @@ export const OfflineModal: React.FC = () => {
             <div className="erp-card">
               {producedEntries.map(([id, qty]) => (
                 <div key={id} className="erp-card-head">
-                  <span>
-                    <span className="item-swatch" style={{ background: ITEMS[id].color }} />
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                    <ItemIcon item={id} size={17} />
                     {ITEMS[id].name}
                   </span>
                   <strong className="mono">+{Math.floor(qty)}</strong>

@@ -232,4 +232,41 @@ describe('HeliosHex v2.0 Simulation Core', () => {
     for (let i = 0; i < 60; i++) stepSimulation(ch, 0.1);
     expect(ch.simTime).toBeGreaterThan(5);
   });
+
+  it('computes real-time MES OEE, MRP shortages, batch line upgrades, and resolves factory incidents', async () => {
+    const {
+      batchUpgradeItemLine,
+      computeMrpReport,
+      computePlanetOee,
+      computeProductionLines,
+      resolveFactoryIncident,
+    } = await import('../mes');
+    const state = createInitialCampaignState();
+    loadDemoStarterFactory(state);
+    for (let i = 0; i < 30; i++) stepSimulation(state, 0.1);
+
+    const oee = computePlanetOee(state.planets.terra);
+    expect(oee.totalProdMachines).toBeGreaterThan(0);
+    expect(oee.oee).toBeGreaterThan(0);
+
+    const lines = computeProductionLines(state);
+    expect(lines.some((l) => l.item === 'iron_ingot')).toBe(true);
+
+    const mrp = computeMrpReport(state);
+    expect(mrp.length).toBeGreaterThan(0);
+
+    // Batch upgrade iron_ingot line from Mk.I -> Mk.II
+    addStockpile(state.stockpile, { gear: 20, circuit: 20 });
+    const upg = batchUpgradeItemLine(state, 'iron_ingot');
+    expect(upg.upgraded).toBeGreaterThanOrEqual(1);
+
+    // Accept starter bulk spot deal incident
+    const inc = state.incidents?.[0];
+    expect(inc).toBeDefined();
+    if (inc) {
+      const res = resolveFactoryIncident(state, inc.id, true);
+      expect(res.ok).toBe(true);
+      expect(state.incidents?.length).toBe(0);
+    }
+  });
 });

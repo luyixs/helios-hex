@@ -4,6 +4,7 @@ import { BomDrawer } from './components/BomDrawer';
 import { BuildDock } from './components/BuildDock';
 import { ChallengeModal } from './components/ChallengeModal';
 import { DysonModal } from './components/DysonModal';
+import { ErpMesPortal } from './components/ErpMesPortal';
 import { ErpNavRail } from './components/ErpNavRail';
 import { HelpModal } from './components/HelpModal';
 import { InspectorDrawer } from './components/InspectorDrawer';
@@ -31,6 +32,7 @@ const OVERLAYS: Array<{ id: OverlayMode; label: string }> = [
 export const App: React.FC = () => {
   useGameStore((s) => s.tickVersion);
   const game = useGameStore((s) => s.game);
+  const workspacePage = useGameStore((s) => s.workspacePage);
   const activeDrawer = useGameStore((s) => s.activeDrawer);
   const activeModal = useGameStore((s) => s.activeModal);
   const overlayMode = useGameStore((s) => s.overlayMode);
@@ -94,11 +96,14 @@ export const App: React.FC = () => {
       const st = useGameStore.getState();
       const key = e.key.toLowerCase();
 
-      if (e.key === 'Tab') {
+      if (key === 'm') {
+        st.setWorkspacePage(st.workspacePage === 'erp' ? 'factory' : 'erp');
+      } else if (e.key === 'Tab') {
         e.preventDefault();
         st.collapseAllPanels();
       } else if (e.key === 'Escape') {
         if (st.activeModal !== 'none') st.setActiveModal('none');
+        else if (st.workspacePage === 'erp') st.setWorkspacePage('factory');
         else if (st.selectedTool !== 'select') st.setTool('select');
         else if (st.selectedHexKey || st.selectedSectorId) {
           st.setSelectedHex(null);
@@ -144,67 +149,74 @@ export const App: React.FC = () => {
       : null;
 
   return (
-    <div className={`app-shell ${activeDrawer !== 'none' ? 'drawer-open' : ''}`}>
+    <div className={`app-shell ${activeDrawer !== 'none' && workspacePage === 'factory' ? 'drawer-open' : ''}`}>
       <HexCanvas />
       <TopTelemetryBar />
-      <ErpNavRail />
 
-      {saveStatus === 'conflict' && (
-        <div className="conflict-banner">
-          <span>检测到你在其他浏览器标签页打开了星环智造，为防覆盖进度已暂停当前页写入。</span>
-          <button className="btn btn-sm btn-primary" onClick={reclaimWriteLease}>
-            接管当前页写入锁
-          </button>
-        </div>
-      )}
+      {workspacePage === 'erp' ? (
+        <ErpMesPortal />
+      ) : (
+        <>
+          <ErpNavRail />
 
-      {game.mode === 'campaign' && <OnboardingBanner />}
-
-      {activeChallengeDef && game.challenge && (
-        <div className="challenge-bar">
-          <span className="badge badge-blue">{activeChallengeDef.name}</span>
-          <span className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
-            {ITEMS[activeChallengeDef.targetItem].name}: {game.challenge.currentRatePerMin.toFixed(1)} /{' '}
-            {activeChallengeDef.targetRatePerMin}/m · 稳定 {game.challenge.sustainTimer.toFixed(0)}/
-            {activeChallengeDef.sustainSec}s
-          </span>
-          {game.challenge.completed && (
-            <span className="badge badge-green mono">通关 {game.challenge.rank} 级!</span>
+          {saveStatus === 'conflict' && (
+            <div className="conflict-banner">
+              <span>检测到你在其他浏览器标签页打开了星环智造，为防覆盖进度已暂停当前页写入。</span>
+              <button className="btn btn-sm btn-primary" onClick={reclaimWriteLease}>
+                接管当前页写入锁
+              </button>
+            </div>
           )}
-          <button className="btn btn-sm" onClick={restartCurrentChallenge}>
-            重开
-          </button>
-          <button className="btn btn-sm btn-primary" onClick={exitChallengeToCampaign}>
-            返回主线
-          </button>
-        </div>
+
+          {game.mode === 'campaign' && <OnboardingBanner />}
+
+          {activeChallengeDef && game.challenge && (
+            <div className="challenge-bar">
+              <span className="badge badge-blue">{activeChallengeDef.name}</span>
+              <span className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
+                {ITEMS[activeChallengeDef.targetItem].name}: {game.challenge.currentRatePerMin.toFixed(1)} /{' '}
+                {activeChallengeDef.targetRatePerMin}/m · 稳定 {game.challenge.sustainTimer.toFixed(0)}/
+                {activeChallengeDef.sustainSec}s
+              </span>
+              {game.challenge.completed && (
+                <span className="badge badge-green mono">通关 {game.challenge.rank} 级!</span>
+              )}
+              <button className="btn btn-sm" onClick={restartCurrentChallenge}>
+                重开
+              </button>
+              <button className="btn btn-sm btn-primary" onClick={exitChallengeToCampaign}>
+                返回主线
+              </button>
+            </div>
+          )}
+
+          {/* Left Collapsible ERP Drawer (Strictly 1 open at a time, 100% collapsible) */}
+          {activeDrawer === 'orders' && <OrdersDrawer />}
+          {activeDrawer === 'wms' && <WmsDrawer />}
+          {activeDrawer === 'bom' && <BomDrawer />}
+          {activeDrawer === 'storage' && <StorageDrawer />}
+
+          {/* Right Overlay Controls */}
+          <div className="overlay-stack">
+            {OVERLAYS.map((ov) => (
+              <button
+                key={ov.id}
+                className={`overlay-btn ${overlayMode === ov.id ? 'active' : ''}`}
+                onClick={() => setOverlayMode(ov.id)}
+              >
+                {ov.label}
+              </button>
+            ))}
+            <button className="overlay-btn" onClick={requestResetCamera}>
+              ⌖ 居中视图
+            </button>
+          </div>
+
+          <InspectorDrawer />
+          <BuildDock />
+          <TileTelemetryPill />
+        </>
       )}
-
-      {/* Left Collapsible ERP Drawer (Strictly 1 open at a time, 100% collapsible) */}
-      {activeDrawer === 'orders' && <OrdersDrawer />}
-      {activeDrawer === 'wms' && <WmsDrawer />}
-      {activeDrawer === 'bom' && <BomDrawer />}
-      {activeDrawer === 'storage' && <StorageDrawer />}
-
-      {/* Right Overlay Controls */}
-      <div className="overlay-stack">
-        {OVERLAYS.map((ov) => (
-          <button
-            key={ov.id}
-            className={`overlay-btn ${overlayMode === ov.id ? 'active' : ''}`}
-            onClick={() => setOverlayMode(ov.id)}
-          >
-            {ov.label}
-          </button>
-        ))}
-        <button className="overlay-btn" onClick={requestResetCamera}>
-          ⌖ 居中视图
-        </button>
-      </div>
-
-      <InspectorDrawer />
-      <BuildDock />
-      <TileTelemetryPill />
 
       {/* Notifications */}
       {notifications.length > 0 && (

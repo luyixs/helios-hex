@@ -273,6 +273,21 @@ export interface OrderHistoryEntry {
   finishedAtSim: number;
 }
 
+export type IncidentKind = 'bulk_spot_deal' | 'rush_change_order' | 'tpm_overhaul' | 'tech_grant';
+
+export interface FactoryIncident {
+  id: string;
+  kind: IncidentKind;
+  department: '采购部 WMS' | '销售部 ERP' | '运维部 TPM' | '研发部 R&D';
+  title: string;
+  description: string;
+  costCR?: number;
+  rewardCR?: number;
+  rewardRep?: number;
+  offerItems?: ItemCounts;
+  spawnedAtSim: number;
+}
+
 export interface PlanetPowerStats {
   generationMW: number;
   demandMW: number;
@@ -382,7 +397,10 @@ export interface GameState {
   credits: number; // ERP industrial credits (CR)
   reputation: number; // 0..100 enterprise reputation
   orders: CustomerOrder[];
+  priorityOrderId?: string | null;
   orderHistory: OrderHistoryEntry[]; // bounded max 50
+  incidents?: FactoryIncident[];
+  incidentTimer?: number;
   nextOrderSeq: number;
   orderSpawnTimer: number;
   onboardingStep: number; // 0..4, 5 = completed/dismissed

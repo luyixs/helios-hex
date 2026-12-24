@@ -14,6 +14,7 @@ import {
 import type { BeltNode, BuildingType, LayerId, OreType, PlanetState, TerrainType, ThemeMode } from '../sim/types';
 import { useGameStore, visualEventBus } from '../store/useGameStore';
 import { drawBuildingIcon } from './drawBuilding';
+import { drawCanvasItemGlyph } from './drawItemGlyph';
 
 const HEX_SIZE = 34;
 
@@ -234,19 +235,17 @@ function drawBeltSegment(
     ctx.stroke();
   }
 
-  // Render cargo item dot currently riding this belt segment
+  // Render distinct cargo item glyph currently riding this belt segment
   const carriedItem = belt.lastItem && (belt.buffer[belt.lastItem] ?? 0) > 0
     ? belt.lastItem
     : (Object.entries(belt.buffer).find(([, v]) => (v ?? 0) > 0)?.[0] as keyof typeof ITEMS | undefined);
   if (carriedItem && ITEMS[carriedItem]) {
     const itemOffset = ((phase + 0.25) % 1) * (len * 0.44) - len * 0.12;
-    ctx.fillStyle = ITEMS[carriedItem].color;
-    ctx.strokeStyle = theme === 'light' ? '#FFFFFF' : '#0F172A';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(itemOffset, 0, 4.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.save();
+    ctx.translate(itemOffset, 0);
+    ctx.rotate(-angle);
+    drawCanvasItemGlyph(ctx, carriedItem, 0, 0, 4.8, theme);
+    ctx.restore();
   }
 
   ctx.restore();

@@ -8,6 +8,7 @@ import {
 } from '../sim/catalog';
 import type { ItemId } from '../sim/types';
 import { useGameStore } from '../store/useGameStore';
+import { ItemIcon } from './ItemIcon';
 
 const CRAFTABLE_ITEMS = Object.values(ITEMS).filter((it) => it.category !== 'ore');
 
@@ -36,13 +37,15 @@ const BomTreeBranch: React.FC<{
             background: 'transparent',
             padding: 0,
             cursor: 'pointer',
-            textAlign: 'left',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
             fontWeight: 600,
           }}
           onClick={() => onSelect(node.item)}
         >
-          <span className="item-swatch" style={{ background: def.color }} />
-          {def.name}
+          <ItemIcon item={node.item} size={17} />
+          <span>{def.name}</span>
         </button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -84,6 +87,7 @@ export const BomDrawer: React.FC = () => {
   const bomHighlightItem = useGameStore((s) => s.bomHighlightItem);
   const setBomHighlightItem = useGameStore((s) => s.setBomHighlightItem);
   const setActiveDrawer = useGameStore((s) => s.setActiveDrawer);
+  const openErpModule = useGameStore((s) => s.openErpModule);
 
   const [search, setSearch] = useState('');
   const [selectedItem, setSelectedItem] = useState<ItemId>('circuit');
@@ -110,9 +114,17 @@ export const BomDrawer: React.FC = () => {
         <div className="drawer-title">
           <span>🌳 BOM 配方与计算器</span>
         </div>
-        <button className="icon-btn" onClick={() => setActiveDrawer('none')} title="收起抽屉">
-          ✕
-        </button>
+        <div style={{ display: 'flex', gap: 5 }}>
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={() => openErpModule('bom')}
+          >
+            全屏库
+          </button>
+          <button className="icon-btn" onClick={() => setActiveDrawer('none')} title="收起抽屉">
+            ✕
+          </button>
+        </div>
       </div>
 
       <div className="drawer-body">
@@ -123,25 +135,23 @@ export const BomDrawer: React.FC = () => {
           onChange={(e) => setSearch(e.target.value)}
         />
 
-        {/* Quick item selector pills */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 112, overflowY: 'auto' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 118, overflowY: 'auto' }}>
           {filtered.map((it) => (
             <button
               key={it.id}
               className={`btn btn-sm ${selectedItem === it.id ? 'btn-primary' : ''}`}
               onClick={() => setSelectedItem(it.id)}
             >
-              <span className="item-swatch" style={{ background: it.color, marginRight: 2 }} />
-              {it.shortName}
+              <ItemIcon item={it.id} size={14} />
+              <span>{it.shortName}</span>
             </button>
           ))}
         </div>
 
-        {/* Target rate calculator */}
         <div className="erp-card">
           <div className="erp-card-head">
-            <span className="erp-card-title">
-              <span className="item-swatch" style={{ background: ITEMS[selectedItem].color }} />
+            <span className="erp-card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <ItemIcon item={selectedItem} size={18} />
               {ITEMS[selectedItem].name} · 多级 BOM 拆解
             </span>
             {bomHighlightItem && (
@@ -174,7 +184,6 @@ export const BomDrawer: React.FC = () => {
           />
         </div>
 
-        {/* Reverse Used-In Lookup */}
         <div className="erp-card">
           <div className="erp-card-title">下游用途反查 ({usedIn.length})</div>
           {usedIn.length === 0 ? (
@@ -189,7 +198,8 @@ export const BomDrawer: React.FC = () => {
                     className="btn btn-sm"
                     onClick={() => outItem && setSelectedItem(outItem)}
                   >
-                    → {r.name}
+                    {outItem && <ItemIcon item={outItem} size={14} />}
+                    <span>→ {r.name}</span>
                   </button>
                 );
               })}

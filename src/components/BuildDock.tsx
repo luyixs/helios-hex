@@ -9,13 +9,21 @@ import {
 } from '../sim/catalog';
 import type { ItemCounts, ItemId } from '../sim/types';
 import { useGameStore } from '../store/useGameStore';
+import { ItemIcon } from './ItemIcon';
 
-function formatCostBrief(cost: ItemCounts): string {
-  const parts = Object.entries(cost)
-    .filter(([, v]) => v && v > 0)
-    .slice(0, 2)
-    .map(([k, v]) => `${ITEMS[k as ItemId].shortName}${v}`);
-  return parts.length > 0 ? parts.join(' ') : '免费';
+function renderCostBrief(cost: ItemCounts): React.ReactNode {
+  const entries = Object.entries(cost).filter(([, v]) => v && v > 0).slice(0, 2) as Array<[ItemId, number]>;
+  if (entries.length === 0) return '免费';
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+      {entries.map(([k, v]) => (
+        <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }} title={ITEMS[k].name}>
+          <ItemIcon item={k} size={12} />
+          <span>{v}</span>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export const BuildDock: React.FC = () => {
@@ -147,7 +155,7 @@ export const BuildDock: React.FC = () => {
                   className="dock-item-cost mono"
                   style={{ color: techLocked ? 'var(--ink-muted)' : affordable ? undefined : 'var(--accent-danger)' }}
                 >
-                  {techLocked ? '🔒 待研发' : formatCostBrief(entry.cost)}
+                  {techLocked ? '🔒 待研发' : renderCostBrief(entry.cost)}
                 </div>
               </button>
             );

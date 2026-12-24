@@ -203,7 +203,14 @@ export function routeItemFromDispatchDock(state: GameState, item: ItemId, qty: n
   let remaining = qty;
   const avgQuality = getPlanetAverageQuality(state);
 
-  for (const order of state.orders) {
+  // Respect APS Priority Order first when dispatching finished goods!
+  const ordered = [...state.orders].sort((a, b) => {
+    if (a.id === state.priorityOrderId) return -1;
+    if (b.id === state.priorityOrderId) return 1;
+    return 0;
+  });
+
+  for (const order of ordered) {
     if (remaining <= 0) break;
     if (order.status !== 'active') continue;
     if (order.minQuality && avgQuality < order.minQuality) continue;
@@ -222,6 +229,57 @@ export function routeItemFromDispatchDock(state: GameState, item: ItemId, qty: n
   }
 }
 
+function createRandomIncident(state: GameState): import('./types').FactoryIncident {
+  const id = `inc_${state.nextId++}`;
+  const roll = state.nextId % 4;
+  if (roll === 0) {
+    return {
+      id,
+      kind: 'bulk_spot_deal',
+      department: '采购部 WMS',
+      title: '供应链现货折价：精密齿轮 + 电路板特惠包',
+      description: '星际贸易商有 1 批余料按 55 折清仓：支付 120 CR 即可立刻入库 24 精密齿轮 + 16 电路板（正好用于产线原地升阶 Mk.II！）。',
+      costCR: 120,
+      offerItems: { gear: 24, circuit: 16 },
+      spawnedAtSim: state.simTime,
+    };
+  }
+  if (roll === 1) {
+    return {
+      id,
+      kind: 'tpm_overhaul',
+      department: '运维部 TPM',
+      title: '全厂 TPM 预防性巡检与备件补贴',
+      description: '投入 80 CR 对当前产线执行标准化预防保养：立即获得 +4 企业商誉并获赠 20 铁块 + 12 铜块备件。',
+      costCR: 80,
+      rewardRep: 4,
+      offerItems: { iron_ingot: 20, copper_ingot: 12 },
+      spawnedAtSim: state.simTime,
+    };
+  }
+  if (roll === 2) {
+    return {
+      id,
+      kind: 'rush_change_order',
+      department: '销售部 ERP',
+      title: 'VIP 客户紧急加价插单邀约 (+45% 溢价)',
+      description: '天鹅座精密机电愿以 1.45× 溢价紧急追加一批电路板/齿轮快单。接单后将立即推入 APS 排程队列。',
+      rewardCR: 620,
+      spawnedAtSim: state.simTime,
+    };
+  }
+  return {
+    id,
+    kind: 'tech_grant',
+    department: '研发部 R&D',
+    title: '星环工业智能化改造专项补贴',
+    description: '因工厂已部署自动化立体物流与 ERP 看板，园区管委会拨付专项技改资金 +150 CR 与 15 玻璃。',
+    rewardCR: 150,
+    offerItems: { glass: 15 },
+    spawnedAtSim: state.simTime,
+  };
+}
+
 export function stepOrders(state: GameState, dt: number): void {
   if (state.mode !== 'campaign') return;
 
@@ -231,7 +289,6 @@ export function stepOrders(state: GameState, dt: number): void {
       order.timeRemainingSec = Math.max(0, order.timeRemainingSec - dt);
       if (order.timeRemainingSec <= 0) {
         order.status = 'expired';
-        // Gentle business-strategy penalty: small reputation dip, never game over!
         state.reputation = Math.max(10, state.reputation - 5);
         state.orderHistory.unshift({
           id: order.id,
@@ -254,5 +311,13 @@ export function stepOrders(state: GameState, dt: number): void {
   if (state.orders.length < 4 && state.orderSpawnTimer >= 8) {
     state.orderSpawnTimer = 0;
     state.orders.push(generateDynamicOrder(state));
+  }
+
+  // Periodically generate manageable ERP/MES operational incidents (max 2 open)
+  if (!state.incidents) state.incidents = [];
+  state.incidentTimer = (state.incidentTimer ?? 45) + dt;
+  if (state.incidents.length < 2 && state.incidentTimer >= 65) {
+    state.incidentTimer = 0;
+    state.incidents.push(createRandomIncident(state));
   }
 }

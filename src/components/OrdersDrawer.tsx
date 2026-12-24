@@ -3,6 +3,7 @@ import { ITEMS } from '../sim/catalog';
 import { getPlanetAverageQuality } from '../sim/orders';
 import type { CustomerOrder, ItemId, OrderKind } from '../sim/types';
 import { useGameStore } from '../store/useGameStore';
+import { ItemIcon } from './ItemIcon';
 
 const KIND_BADGE: Record<OrderKind, { label: string; cls: string }> = {
   onboarding: { label: '新手首单', cls: 'badge-blue' },
@@ -21,6 +22,7 @@ export const OrdersDrawer: React.FC = () => {
   useGameStore((s) => s.tickVersion);
   const game = useGameStore((s) => s.game);
   const setActiveDrawer = useGameStore((s) => s.setActiveDrawer);
+  const openErpModule = useGameStore((s) => s.openErpModule);
   const acceptErpOrder = useGameStore((s) => s.acceptErpOrder);
   const declineErpOrder = useGameStore((s) => s.declineErpOrder);
   const deliverErpOrder = useGameStore((s) => s.deliverErpOrder);
@@ -84,8 +86,8 @@ export const OrdersDrawer: React.FC = () => {
                     fontSize: 11.5,
                   }}
                 >
-                  <span>
-                    <span className="item-swatch" style={{ background: ITEMS[item].color }} />
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}>
+                    <ItemIcon item={item} size={16} />
                     {ITEMS[item].name}
                   </span>
                   <span className="mono" style={{ color: 'var(--ink-secondary)' }}>
@@ -153,9 +155,18 @@ export const OrdersDrawer: React.FC = () => {
           <span>📋 ERP 订单与扩地</span>
           <span className="badge badge-green mono">{Math.floor(game.credits)} CR</span>
         </div>
-        <button className="icon-btn" onClick={() => setActiveDrawer('none')} title="收起抽屉">
-          ✕
-        </button>
+        <div style={{ display: 'flex', gap: 5 }}>
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={() => openErpModule('orders')}
+            title="打开全屏 ERP/MES 指挥中心"
+          >
+            全屏中心
+          </button>
+          <button className="icon-btn" onClick={() => setActiveDrawer('none')} title="收起抽屉">
+            ✕
+          </button>
+        </div>
       </div>
 
       <div className="drawer-tabs">

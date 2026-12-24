@@ -300,6 +300,8 @@ textarea {
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .save-pill:hover {
@@ -311,6 +313,7 @@ textarea {
   height: 7px;
   border-radius: 50%;
   background: var(--accent-success);
+  flex-shrink: 0;
 }
 
 .save-dot.saving {
@@ -336,6 +339,8 @@ textarea {
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.14s, border-color 0.14s, color 0.14s;
 }
 
@@ -1143,4 +1148,175 @@ textarea {
   font-size: 12px;
   font-weight: 600;
   color: var(--accent-warning);
+}
+
+/* ---------- Dedicated Full-Screen ERP / MES Operations Center ---------- */
+.erp-portal {
+  position: fixed;
+  top: var(--topbar-h);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 38;
+  display: grid;
+  grid-template-columns: 236px 1fr;
+  background: var(--bg-canvas);
+  overflow: hidden;
+}
+
+.erp-portal-sidebar {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-primary);
+  border-right: 1px solid var(--border-subtle);
+  overflow-y: auto;
+}
+
+.erp-portal-stage {
+  padding: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.erp-portal-nav {
+  flex: 1;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.erp-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+
+.erp-nav-item:hover {
+  background: var(--surface-muted);
+  color: var(--ink-primary);
+}
+
+.erp-nav-item.active {
+  background: var(--accent-primary-soft);
+  border-color: rgba(37, 99, 235, 0.25);
+  color: var(--accent-primary);
+}
+
+.erp-nav-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.erp-nav-label {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.erp-nav-sub {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.erp-portal-main {
+  overflow-y: auto;
+  padding: 20px 26px 32px;
+}
+
+.erp-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.erp-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.erp-page-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.erp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1080px) {
+  .erp-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.erp-stat-card {
+  background: var(--surface-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.erp-stat-big {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--ink-primary);
+}
+
+.erp-oee-bars {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+}
+
+.erp-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .erp-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.erp-section-box {
+  background: var(--surface-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-x: auto;
 }

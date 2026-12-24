@@ -1,5 +1,6 @@
 import { BUILDINGS, ITEMS, RECIPES } from '../sim/catalog';
 import type { BuildingInstance, BuildingType, ThemeMode } from '../sim/types';
+import { drawCanvasItemGlyph } from './drawItemGlyph';
 
 function drawHexPoly(ctx: CanvasRenderingContext2D, r: number, yScale = 1): void {
   ctx.beginPath();
@@ -659,17 +660,11 @@ export function drawBuildingIcon(
     ctx.fillText(badge, s * 0.56, -s * 0.68 * yScale);
   }
 
-  // Recipe output badge dot (bottom-right)
+  // Recipe output micro-glyph badge (bottom-right)
   if (inst && !isGhost && inst.recipeId && RECIPES[inst.recipeId]) {
     const outKey = Object.keys(RECIPES[inst.recipeId].outputs)[0] as keyof typeof ITEMS | undefined;
     if (outKey && ITEMS[outKey]) {
-      ctx.fillStyle = ITEMS[outKey].color;
-      ctx.strokeStyle = isLight ? '#FFFFFF' : '#0F172A';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(s * 0.56, s * 0.44 * yScale, s * 0.18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      drawCanvasItemGlyph(ctx, outKey, s * 0.56, s * 0.44 * yScale, s * 0.22, theme);
     }
   }
 

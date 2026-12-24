@@ -26,6 +26,11 @@ import {
 import { ITEMS, TECHS } from '../sim/catalog';
 import { fastForwardOffline, stepSimulation } from '../sim/engine';
 import {
+  batchUpgradeItemLine,
+  negotiateOrderExtension,
+  resolveFactoryIncident,
+} from '../sim/mes';
+import {
   CHALLENGES,
   createChallengeState,
   createInitialCampaignState,
@@ -66,6 +71,8 @@ export function pushVisualEvent(e: VisualEvent): void {
 
 export type ModalId = 'none' | 'tech' | 'dyson' | 'challenges' | 'help';
 export type DrawerId = 'none' | 'orders' | 'wms' | 'bom' | 'storage';
+export type WorkspacePage = 'factory' | 'erp';
+export type ErpModuleTab = 'overview' | 'orders' | 'aps' | 'mrp' | 'equipment' | 'bom';
 
 export interface CameraRequest {
   seq: number;
@@ -112,6 +119,8 @@ interface GameStore {
   gistBusy: boolean;
 
   // Spatial & ERP UI state
+  workspacePage: WorkspacePage;
+  erpModuleTab: ErpModuleTab;
   selectedTool: ToolId;
   activeLayer: LayerId;
   beltDir: number; // 0..5 default single-click belt direction (R to rotate)
@@ -139,6 +148,9 @@ interface GameStore {
   reclaimWriteLease: () => void;
 
   // Controls
+  setWorkspacePage: (page: WorkspacePage) => void;
+  openErpModule: (tab: ErpModuleTab) => void;
+  jumpToFactoryHex: (hexKey: string) => void;
   setTool: (tool: ToolId) => void;
   setActiveLayer: (layer: LayerId) => void;
   toggleLayer: () => void;
@@ -190,11 +202,15 @@ interface GameStore {
   changePlanet: (planetId: string) => void;
   applyDemoStarter: () => void;
 
-  // ERP Orders, WMS & Sectors
+  // ERP Orders, WMS, MES & Sectors
   unlockSectorById: (sectorId: string) => void;
   acceptErpOrder: (orderId: string) => void;
   declineErpOrder: (orderId: string) => void;
   deliverErpOrder: (orderId: string) => void;
+  setPriorityOrder: (orderId: string | null) => void;
+  extendOrderDeadline: (orderId: string) => void;
+  batchUpgradeLine: (targetItem: ItemId) => void;
+  handleIncident: (incidentId: string, accept: boolean) => void;
   emergencyBuy: (item: ItemId, qty?: number) => void;
   updateSafetyStock: (item: ItemId, minQty: number) => void;
 
@@ -240,6 +256,8 @@ export const useGameStore = create<GameStore>((set, get) => {
     gistConfig: saveManager.getGistConfig(),
     gistBusy: false,
 
+    workspacePage: 'factory',
+    erpModuleTab: 'overview',
     selectedTool: 'select',
     activeLayer: 0,
     beltDir: 0,
@@ -802,6 +820,81 @@ export const useGameStore = create<GameStore>((set, get) => {
       } else if (res.reason) {
         synth.playError();
         notify(res.reason, 'warning');
+      }
+    },
+
+    setWorkspacePage: (page) => {
+      synth.playClick();
+      set({ workspacePage: page });
+    },
+
+    openErpModule: (tab) => {
+      synth.playClick();
+      set({ workspacePage: 'erp', erpModuleTab: tab });
+    },
+
+    jumpToFactoryHex: (hexKey) => {
+      synth.playClick();
+      set((s) => ({
+        workspacePage: 'factory',
+        selectedHexKey: hexKey,
+        selectedSectorId: null,
+        cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'hex', hexKey },
+      }));
+    },
+
+    setPriorityOrder: (orderId) => {
+      const { game, notify } = get();
+      game.priorityOrderId = orderId;
+      synth.playClick();
+      notify(orderId ? '已设为 APS 优先发运订单（出货站将优先交付该单）' : '已取消优先锁定', 'info');
+      triggerAutoSave();
+      set((s) => ({ tickVersion: s.tickVersion + 1 }));
+    },
+
+    extendOrderDeadline: (orderId) => {
+      const { game, notify } = get();
+      const res = negotiateOrderExtension(game, orderId);
+      if (res.ok) {
+        synth.playClick();
+        notify('商务协商成功：客户同意将交期顺延 +120 秒（商誉 -3）', 'success');
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        synth.playError();
+        notify(res.reason, 'warning');
+      }
+    },
+
+    batchUpgradeLine: (targetItem) => {
+      const { game, notify } = get();
+      const res = batchUpgradeItemLine(game, targetItem);
+      if (res.upgraded > 0) {
+        synth.playTech();
+        notify(
+          `产线批量技改完成：已将 ${res.upgraded} 座「${ITEMS[targetItem].name}」设备原地升阶！`,
+          'success'
+        );
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        synth.playError();
+        notify(res.reason, 'warning');
+      }
+    },
+
+    handleIncident: (incidentId, accept) => {
+      const { game, notify } = get();
+      const res = resolveFactoryIncident(game, incidentId, accept);
+      if (res.ok) {
+        if (accept) synth.playTech();
+        else synth.playClick();
+        notify(res.message, accept ? 'success' : 'info');
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else {
+        synth.playError();
+        notify(res.message, 'warning');
       }
     },
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { ITEMS, TECHS, TECH_ORDER, getInfiniteTechCost } from '../sim/catalog';
 import type { MatrixId } from '../sim/types';
 import { useGameStore } from '../store/useGameStore';
+import { ItemIcon } from './ItemIcon';
 
 export const TechTreeModal: React.FC = () => {
   useGameStore((s) => s.tickVersion);
@@ -74,11 +75,8 @@ export const TechTreeModal: React.FC = () => {
                       if (!req) return null;
                       const done = isActive ? Math.floor(game.techProgress[mid as MatrixId] ?? 0) : 0;
                       return (
-                        <span key={mid} className="badge badge-slate mono">
-                          <span
-                            className="item-swatch"
-                            style={{ background: ITEMS[mid as MatrixId].color, marginRight: 4 }}
-                          />
+                        <span key={mid} className="badge badge-slate mono" style={{ gap: 4 }}>
+                          <ItemIcon item={mid as MatrixId} size={14} />
                           {isActive ? `${done}/${req}` : req} {ITEMS[mid as MatrixId].shortName}
                         </span>
                       );

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ITEMS, MATRIX_IDS } from '../sim/catalog';
 import type { ItemId } from '../sim/types';
 import { useGameStore } from '../store/useGameStore';
+import { ItemIcon } from './ItemIcon';
 
 const ALL_ITEMS = Object.values(ITEMS);
 
@@ -9,6 +10,7 @@ export const WmsDrawer: React.FC = () => {
   useGameStore((s) => s.tickVersion);
   const game = useGameStore((s) => s.game);
   const setActiveDrawer = useGameStore((s) => s.setActiveDrawer);
+  const openErpModule = useGameStore((s) => s.openErpModule);
   const extractCore = useGameStore((s) => s.extractCore);
   const updateSafetyStock = useGameStore((s) => s.updateSafetyStock);
   const setBomHighlightItem = useGameStore((s) => s.setBomHighlightItem);
@@ -34,9 +36,18 @@ export const WmsDrawer: React.FC = () => {
         <div className="drawer-title">
           <span>📦 WMS 仓储与速率</span>
         </div>
-        <button className="icon-btn" onClick={() => setActiveDrawer('none')} title="收起抽屉">
-          ✕
-        </button>
+        <div style={{ display: 'flex', gap: 5 }}>
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={() => openErpModule('mrp')}
+            title="打开全屏 WMS / MRP 物料齐套中心"
+          >
+            MRP 中心
+          </button>
+          <button className="icon-btn" onClick={() => setActiveDrawer('none')} title="收起抽屉">
+            ✕
+          </button>
+        </div>
       </div>
 
       <div className="drawer-tabs">
@@ -55,7 +66,6 @@ export const WmsDrawer: React.FC = () => {
       </div>
 
       <div className="drawer-body">
-        {/* Matrix quick strip */}
         <div className="erp-card" style={{ gap: 6 }}>
           <div className="erp-card-head">
             <span className="erp-card-title">五色科研矩阵库</span>
@@ -74,16 +84,18 @@ export const WmsDrawer: React.FC = () => {
                 key={mid}
                 style={{
                   flex: 1,
-                  padding: '4px 6px',
+                  padding: '5px 4px',
                   borderRadius: 6,
                   background: 'var(--surface-primary)',
                   border: '1px solid var(--border-subtle)',
                   textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 2,
                 }}
               >
-                <div style={{ fontSize: 10, color: ITEMS[mid].color, fontWeight: 700 }}>
-                  {ITEMS[mid].shortName}
-                </div>
+                <ItemIcon item={mid} size={18} />
                 <div className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
                   {Math.floor(game.globalMatrices[mid] ?? 0)}
                 </div>
@@ -123,14 +135,16 @@ export const WmsDrawer: React.FC = () => {
                           background: 'transparent',
                           padding: 0,
                           cursor: 'pointer',
-                          textAlign: 'left',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
                           fontWeight: 600,
                         }}
                         onClick={() => setBomHighlightItem(it.id)}
                         title="点击在地图高亮该物料产线"
                       >
-                        <span className="item-swatch" style={{ background: it.color }} />
-                        {it.name}
+                        <ItemIcon item={it.id} size={17} />
+                        <span>{it.name}</span>
                       </button>
                     </td>
                     <td className="mono" style={{ fontWeight: 700 }}>
@@ -182,8 +196,10 @@ export const WmsDrawer: React.FC = () => {
                 return (
                   <tr key={it.id}>
                     <td>
-                      <span className="item-swatch" style={{ background: it.color }} />
-                      {it.name}
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                        <ItemIcon item={it.id} size={17} />
+                        {it.name}
+                      </span>
                     </td>
                     <td className="mono" style={{ color: 'var(--accent-success)' }}>
                       +{prod}
