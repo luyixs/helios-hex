@@ -14,17 +14,17 @@
 *Easy to pick up in 60 seconds. Deeply rewarding to optimize.*
 
 <p>
-  <a href="./README.md">简体中文</a> &nbsp;|&nbsp; <strong>English</strong>
+  <a href="./README.md">简体中文</a> &nbsp;|&nbsp; <strong>English</strong> &nbsp;|&nbsp; <a href="https://luyixs.github.io/helios-hex/"><strong>🚀 Play Live Demo</strong></a>
 </p>
 
 > **Note**: The in-game UI and animated demo captions are currently in **Simplified Chinese (简体中文)**, with i18n planned in a future update.
 
 <p>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square&logo=open-source-initiative&logoColor=white" alt="MIT License" /></a>
+  <a href="https://luyixs.github.io/helios-hex/"><img src="https://img.shields.io/badge/Live_Demo-GitHub_Pages-F59E0B?style=flat-square&logo=githubpages&logoColor=white" alt="Live Demo" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square&logo=open-source-initiative&logoColor=080D16" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/React-19-38BDF8?style=flat-square&logo=react&logoColor=080D16" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Canvas_2D-60_FPS-2DD4BF?style=flat-square" alt="Canvas 2D 60FPS" />
-  <img src="https://img.shields.io/badge/Vite-8-FBBF24?style=flat-square&logo=vite&logoColor=080D16" alt="Vite" />
   <img src="https://img.shields.io/badge/Tests-Vitest_Passing-34D399?style=flat-square&logo=vitest&logoColor=080D16" alt="Vitest" />
 </p>
 

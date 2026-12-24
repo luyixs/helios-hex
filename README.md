@@ -14,15 +14,15 @@
 *一分钟即可上手，每一步布局都值得深思熟虑。*
 
 <p>
-  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="./README.en.md">English</a>
+  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="./README.en.md">English</a> &nbsp;|&nbsp; <a href="https://luyixs.github.io/helios-hex/"><strong>🚀 在线试玩 Demo</strong></a>
 </p>
 
 <p>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square&logo=open-source-initiative&logoColor=white" alt="MIT License" /></a>
+  <a href="https://luyixs.github.io/helios-hex/"><img src="https://img.shields.io/badge/在线试玩-GitHub_Pages-F59E0B?style=flat-square&logo=githubpages&logoColor=white" alt="在线试玩" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square&logo=open-source-initiative&logoColor=080D16" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/React-19-38BDF8?style=flat-square&logo=react&logoColor=080D16" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Canvas_2D-60_FPS-2DD4BF?style=flat-square" alt="Canvas 2D 60FPS" />
-  <img src="https://img.shields.io/badge/Vite-8-FBBF24?style=flat-square&logo=vite&logoColor=080D16" alt="Vite" />
   <img src="https://img.shields.io/badge/Tests-Vitest_Passing-34D399?style=flat-square&logo=vitest&logoColor=080D16" alt="Vitest" />
 </p>
 
