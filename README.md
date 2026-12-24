@@ -38,7 +38,7 @@
 
 > 在 **🏭 工厂拓扑车间** 搭建紧贴直连与 L1 跨湖高架产线，按 **`M`** 一键切入 **🖥️ 独立全屏 ERP/MES 中心**——通过实时 **OEE 综合效率驾驶舱、MRP 物料齐套预测、订单驱动产线技改、全线一键升阶、部门工单审批与 QMS 设备台账** 真正把产线管起来，最终点燃 3D 戴森球！
 >
-> 🎬 **宣传视频导演脚本与概念素材包**：[`docs/promo/TRAILER_SCRIPT.md`](./docs/promo/TRAILER_SCRIPT.md)（含 90 秒旗舰片 + 30 秒高燃短视频脚本、3 张 16:9 概念关键帧与 v2.1→v4.0 宏大远景路线图）
+
 
 <div align="center">
   <img src="./docs/assets/gameplay-preview-v4.png" alt="HeliosHex v2.1 2.5D 车间与 29 种矢量物资图标" width="94%" />
