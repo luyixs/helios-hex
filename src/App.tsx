@@ -3,12 +3,14 @@ import { HexCanvas } from './canvas/HexCanvas';
 import { BuildDock } from './components/BuildDock';
 import { ChallengeModal } from './components/ChallengeModal';
 import { DysonModal } from './components/DysonModal';
+import { HelpModal } from './components/HelpModal';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { MissionStockpileHUD } from './components/MissionStockpileHUD';
 import { OfflineModal } from './components/OfflineModal';
 import { SaveModal } from './components/SaveModal';
 import { StatsModal } from './components/StatsModal';
 import { TechTreeModal } from './components/TechTreeModal';
+import { TileTelemetryPill } from './components/TileTelemetryPill';
 import { TopTelemetryBar } from './components/TopTelemetryBar';
 import { saveCampaign } from './sim/storage';
 import { useGameStore } from './store/useGameStore';
@@ -69,6 +71,8 @@ export default function App() {
         st.setTool('demolish');
       } else if (k === 't' && st.game.mode === 'campaign') {
         st.setActiveModal(st.activeModal === 'tech' ? 'none' : 'tech');
+      } else if (k === '?' || k === 'h') {
+        st.setActiveModal(st.activeModal === 'help' ? 'none' : 'help');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -82,13 +86,14 @@ export default function App() {
       <MissionStockpileHUD />
       <InspectorDrawer />
       <BuildDock />
+      <TileTelemetryPill />
 
       {/* Live rail mode helper toast */}
       {selectedTool === 'rail' && (
         <div
           style={{
             position: 'fixed',
-            bottom: 122,
+            bottom: 138,
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 31,
@@ -122,6 +127,7 @@ export default function App() {
       {activeModal === 'stats' && <StatsModal />}
       {activeModal === 'challenges' && <ChallengeModal />}
       {activeModal === 'save' && <SaveModal />}
+      {activeModal === 'help' && <HelpModal />}
       <OfflineModal />
     </main>
   );

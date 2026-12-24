@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { drawBuildingIcon } from './drawBuilding';
-import { BUILDINGS, ITEMS } from '../sim/catalog';
+import { BUILDINGS, ITEMS, RECIPES } from '../sim/catalog';
 import {
   computePoweredHexSet,
   computeProviderLinks,
@@ -295,16 +295,34 @@ export function HexCanvas() {
       ctx.translate(cx + cameraRef.current.x * cameraRef.current.zoom, cy + cameraRef.current.y * cameraRef.current.zoom);
       ctx.scale(cameraRef.current.zoom, cameraRef.current.zoom);
 
-      // Subtle planetary halo disc behind hex grid
+      // Subtle planetary halo disc + engineered orbital ring with telemetry ticks
       const discR = (planet.radius + 1.05) * HEX_SIZE * 1.68;
-      const halo = ctx.createRadialGradient(0, 0, discR * 0.65, 0, 0, discR * 1.15);
+      const halo = ctx.createRadialGradient(0, 0, discR * 0.65, 0, 0, discR * 1.18);
       halo.addColorStop(0, 'rgba(56, 189, 248, 0.05)');
-      halo.addColorStop(0.8, planet.biome === 'ignis' ? 'rgba(249, 115, 22, 0.08)' : planet.biome === 'helios' ? 'rgba(251, 191, 36, 0.08)' : 'rgba(56, 189, 248, 0.07)');
+      halo.addColorStop(0.8, planet.biome === 'ignis' ? 'rgba(249, 115, 22, 0.09)' : planet.biome === 'helios' ? 'rgba(251, 191, 36, 0.09)' : 'rgba(56, 189, 248, 0.08)');
       halo.addColorStop(1, 'rgba(8, 13, 22, 0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(0, 0, discR * 1.15, 0, Math.PI * 2);
+      ctx.arc(0, 0, discR * 1.18, 0, Math.PI * 2);
       ctx.fill();
+
+      // Delicate orbital rim circle & compass ticks
+      ctx.save();
+      ctx.strokeStyle = planet.biome === 'ignis' ? 'rgba(249, 115, 22, 0.16)' : planet.biome === 'helios' ? 'rgba(251, 191, 36, 0.18)' : 'rgba(56, 189, 248, 0.15)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, discR * 1.03, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 24; i++) {
+        const a = (i * Math.PI * 2) / 24;
+        const inner = discR * (i % 6 === 0 ? 1.0 : 1.015);
+        const outer = discR * (i % 6 === 0 ? 1.065 : 1.04);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+        ctx.lineTo(Math.cos(a) * outer, Math.sin(a) * outer);
+        ctx.stroke();
+      }
+      ctx.restore();
 
       const poweredHexes =
         overlayMode === 'power' || POWER_PROVIDERS.has(selectedTool as BuildingType)
@@ -323,9 +341,20 @@ export function HexCanvas() {
         ctx.fillStyle = getTileFill(planet, tile.terrain);
         ctx.fill();
 
+        // Subtle top-left bevel sheen on buildable tiles for sculpted depth
+        if (tile.terrain !== 'rift') {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(corners[3].x, corners[3].y);
+          ctx.lineTo(corners[4].x, corners[4].y);
+          ctx.lineTo(corners[5].x, corners[5].y);
+          ctx.stroke();
+        }
+
         // Subtle biome textures inside tile
         if (tile.terrain === 'water') {
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
           ctx.lineWidth = 1.2;
           const wave = Math.sin(timeSec * 1.8 + tile.q + tile.r) * 3;
           ctx.beginPath();
@@ -335,8 +364,8 @@ export function HexCanvas() {
           ctx.quadraticCurveTo(pt.x + 2, pt.y + 2 - wave * 0.3, pt.x + 11, pt.y + 6 - wave * 0.3);
           ctx.stroke();
         } else if (tile.terrain === 'wind') {
-          ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-          ctx.lineWidth = 1.1;
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+          ctx.lineWidth = 1.2;
           const drift = ((timeSec * 16 + tile.r * 9) % 24) - 12;
           ctx.beginPath();
           ctx.moveTo(pt.x - 12 + drift * 0.4, pt.y - 6);
@@ -345,18 +374,18 @@ export function HexCanvas() {
           ctx.lineTo(pt.x + 10 - drift * 0.3, pt.y + 6);
           ctx.stroke();
         } else if (tile.terrain === 'solar') {
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.26)';
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 13, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.2)';
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
           ctx.fill();
         } else if (tile.terrain === 'rift') {
-          ctx.strokeStyle = planet.biome === 'ignis' ? 'rgba(249, 115, 22, 0.36)' : 'rgba(71, 85, 105, 0.35)';
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = planet.biome === 'ignis' ? 'rgba(249, 115, 22, 0.42)' : 'rgba(71, 85, 105, 0.4)';
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.moveTo(pt.x - 14, pt.y - 10);
           ctx.lineTo(pt.x - 2, pt.y + 2);
@@ -382,20 +411,33 @@ export function HexCanvas() {
         }
 
         // Crisp hairline border
+        ctx.beginPath();
+        corners.forEach((c, idx) => (idx === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y)));
+        ctx.closePath();
         ctx.strokeStyle =
           tile.key === selectedHexKey
             ? '#38BDF8'
             : tile.key === hoverRef.current
-              ? 'rgba(186, 230, 253, 0.58)'
+              ? 'rgba(186, 230, 253, 0.65)'
               : tile.terrain === 'solar'
-                ? 'rgba(251, 191, 36, 0.22)'
-                : 'rgba(148, 163, 184, 0.14)';
-        ctx.lineWidth = tile.key === selectedHexKey ? 2.4 : tile.key === hoverRef.current ? 1.8 : 1;
+                ? 'rgba(251, 191, 36, 0.24)'
+                : 'rgba(148, 163, 184, 0.15)';
+        ctx.lineWidth = tile.key === selectedHexKey ? 2.4 : tile.key === hoverRef.current ? 1.9 : 1;
         ctx.stroke();
 
-        // Ore veins
+        // Ore veins + crisp Chinese micro-label when empty
         if (tile.ore) {
-          drawOreCluster(ctx, pt.x, pt.y, tile.ore, !!tile.buildingId);
+          drawOreCluster(ctx, pt.x, pt.y - (tile.buildingId ? 0 : 4), tile.ore, !!tile.buildingId);
+          if (!tile.buildingId && cameraRef.current.zoom >= 0.65) {
+            const short = ITEMS[tile.ore].shortName;
+            ctx.font = '600 10px "Space Grotesk", "PingFang SC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = 'rgba(8, 13, 22, 0.72)';
+            const tw = ctx.measureText(short).width + 8;
+            ctx.fillRect(pt.x - tw / 2, pt.y + 11, tw, 13);
+            ctx.fillStyle = ITEMS[tile.ore].color;
+            ctx.fillText(short, pt.x, pt.y + 21);
+          }
         }
       }
 
@@ -418,7 +460,46 @@ export function HexCanvas() {
         ctx.restore();
       }
 
-      // 3. Render Mag-Rail conduits under buildings
+      // 3. Render subtle adjacency couplers between neighboring industrial buildings
+      const drawnPairs = new Set<string>();
+      const INDUSTRIAL = new Set<BuildingType>([
+        'core',
+        'miner',
+        'smelter',
+        'assembler',
+        'chem_plant',
+        'lab',
+        'depot',
+        'thermal_gen',
+        'logistics_tower',
+        'rail_ejector',
+        'rocket_silo',
+        'ray_receiver',
+      ]);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.26)';
+      ctx.lineWidth = 3.2;
+      for (const b of Object.values(planet.buildings)) {
+        if (!INDUSTRIAL.has(b.type)) continue;
+        const pa = axialKeyToPixel(b.hexKey, HEX_SIZE);
+        for (const nk of neighborKeys(b.hexKey)) {
+          const nbId = planet.tiles[nk]?.buildingId;
+          if (!nbId) continue;
+          const nb = planet.buildings[nbId];
+          if (!nb || !INDUSTRIAL.has(nb.type)) continue;
+          const pairKey = b.id < nb.id ? `${b.id}|${nb.id}` : `${nb.id}|${b.id}`;
+          if (drawnPairs.has(pairKey)) continue;
+          drawnPairs.add(pairKey);
+          const pb = axialKeyToPixel(nb.hexKey, HEX_SIZE);
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // 3b. Render Mag-Rail conduits under buildings
       for (const rail of planet.rails) {
         if (rail.path.length < 2) continue;
         const pts = rail.path.map((k) => axialKeyToPixel(k, HEX_SIZE));
@@ -489,6 +570,19 @@ export function HexCanvas() {
         }
         drawBuildingIcon(ctx, b.type, pt.x, pt.y, HEX_SIZE, timeSec, b, false);
         ctx.restore();
+
+        // Crisp micro recipe pill under active production buildings
+        if (b.recipeId && cameraRef.current.zoom >= 0.7) {
+          const rec = RECIPES[b.recipeId];
+          const label = rec.name.length > 3 ? rec.name.slice(0, 3) : rec.name;
+          ctx.font = '600 9.5px "Space Grotesk", "PingFang SC", sans-serif';
+          ctx.textAlign = 'center';
+          const tw = ctx.measureText(label).width + 8;
+          ctx.fillStyle = 'rgba(8, 13, 22, 0.85)';
+          ctx.fillRect(pt.x - tw / 2, pt.y + HEX_SIZE * 0.44, tw, 13);
+          ctx.fillStyle = rec.accentColor;
+          ctx.fillText(label, pt.x, pt.y + HEX_SIZE * 0.44 + 10);
+        }
 
         // Thermal badge
         if (overlayMode === 'thermal' && b.modifiers.heat > 0) {
@@ -713,7 +807,17 @@ export function HexCanvas() {
             cameraRef.current.y = dragRef.current.camY + dy / cameraRef.current.zoom;
           }
         }
-        hoverRef.current = getHexAtClient(e.clientX, e.clientY);
+        const nextHover = getHexAtClient(e.clientX, e.clientY);
+        if (nextHover !== hoverRef.current) {
+          hoverRef.current = nextHover;
+          useGameStore.getState().setHoveredHex(nextHover);
+        }
+      }}
+      onPointerLeave={() => {
+        if (hoverRef.current !== null) {
+          hoverRef.current = null;
+          useGameStore.getState().setHoveredHex(null);
+        }
       }}
       onPointerUp={(e) => {
         if (!dragRef.current.active) return;

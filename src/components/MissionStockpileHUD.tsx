@@ -76,6 +76,7 @@ export function MissionStockpileHUD() {
             <div key={m} className="matrix-chip" title={ITEMS[m].name}>
               <div className="matrix-cube" style={{ backgroundColor: ITEMS[m].color }} />
               <span className="mono">{Math.floor(game.globalMatrices[m] ?? 0)}</span>
+              <span style={{ fontSize: 9, color: '#64748B' }}>{ITEMS[m].shortName.slice(0, 1)}</span>
             </div>
           ))}
         </div>
@@ -92,10 +93,25 @@ export function MissionStockpileHUD() {
           </div>
           {!missionCollapsed && (
             <>
+              <div className="power-bar-track" style={{ width: '100%', height: 4, marginBottom: 8 }}>
+                <div
+                  className="power-bar-fill"
+                  style={{
+                    width: `${(game.completedMilestones.length / MILESTONES.length) * 100}%`,
+                    backgroundColor: '#38BDF8',
+                  }}
+                />
+              </div>
               {nextMilestone ? (
                 <div className="mission-item">
                   <div style={{ fontWeight: 600 }}>{nextMilestone.title}</div>
                   <div className="mission-desc">{nextMilestone.description}</div>
+                  <div className="mission-reward mono">
+                    奖励：
+                    {Object.entries(nextMilestone.reward)
+                      .map(([k, v]) => `${ITEMS[k as ItemId].shortName}+${v}`)
+                      .join(' ')}
+                  </div>
                 </div>
               ) : (
                 <div className="mission-item" style={{ color: '#2DD4BF' }}>

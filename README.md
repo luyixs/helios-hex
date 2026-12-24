@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./docs/assets/hero-banner.jpg" alt="HeliosHex Hero Banner" width="100%" />
+<img src="./docs/assets/hero-banner.jpg" alt="HeliosHex 主视觉图" width="100%" />
 
 <br />
 <br />
@@ -9,12 +9,12 @@
 
 # HeliosHex · 星环工业
 
-**Minimalist Hex-Grid Dyson Sphere Factory & Spatial Topology Web Game**
+**基于戴森球工业链与有限六边形星球拓扑的极简策略工厂网页游戏**
 
-*Easy to pick up in 60 seconds. Deeply rewarding to optimize.*
+*一分钟即可上手，每一步布局都值得深思熟虑。*
 
 <p>
-  <strong>English</strong> &nbsp;|&nbsp; <a href="./README.zh-CN.md">简体中文</a>
+  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="./README.en.md">English</a>
 </p>
 
 <p>
@@ -26,179 +26,181 @@
   <img src="https://img.shields.io/badge/Tests-Vitest_Passing-34D399?style=flat-square&logo=vitest&logoColor=080D16" alt="Vitest" />
 </p>
 
-<img src="./docs/assets/cute-dyson-drone.gif" alt="Hexy — Autonomous Dyson Drone" width="600" />
+<img src="./docs/assets/cute-dyson-drone.gif" alt="小六角无人机 Hexy 运送太阳帆" width="600" />
 
 </div>
 
 ---
 
-## ✨ What is HeliosHex?
+## ✨ 项目简介
 
-Inspired by **Dyson Sphere Program**, **Mini Motorways**, **Civilization VI**, and **Slipways**, **HeliosHex** strips away tedious belt-weaving and inserter micromanagement—and redirects all the fun into **deliberate spatial placement on compact hexagonal planets**.
+**HeliosHex（星环工业）** 融合了《戴森球计划》的工业成长闭环、极简网页工厂的低摩擦操作、Civ VI / Islanders 的六边形空间协同博弈、Slipways 的无交叉路径规划与 Mini Metro 的五声音阶触觉反馈。
 
-> Place a miner on an iron vein, snap a smelter right next to it, and items flow automatically.
-> Expand across canyon rifts with non-crossing Mag-Rails, balance resonance heat against cryo cooling, colonize specialized planets, and wrap your central star in a live 3D Dyson Sphere.
+我们刻意**砍掉了繁琐的手铺传送带和分拣器微操**，把全部可玩性聚焦在**有限六边形星球上的排兵布阵与拓扑取舍**：
+
+> 把采矿机放到矿脉上、紧贴着放一座电弧熔炉，原料即刻自动流转；
+> 用不可随意交叉的定向磁轨跨越裂谷，在增幅共振与热负荷散热间寻找平衡，开拓特化行星，亲手把恒星包裹在旋转的 3D 戴森壳层之中。
 
 <div align="center">
-  <img src="./docs/assets/gameplay-preview.png" alt="HeliosHex Live Gameplay" width="92%" />
+  <img src="./docs/assets/gameplay-preview.png" alt="HeliosHex 实机运行截图" width="92%" />
   <br />
-  <sub>Real-time Canvas 2D gameplay — Terra starter factory running at 60 FPS with power telemetry & Dyson orbital preview.</sub>
+  <sub>60 FPS 高清 Canvas 2D 实机画面 — 母星苍蓝摇篮示范产线、实时电网遥测与戴森轨道预览。</sub>
 </div>
 
 ---
 
-## 🧩 Core Mechanics at a Glance
+## 🧩 核心机制一览
 
 <div align="center">
-  <img src="./docs/assets/demo-hex-flow.gif" alt="Zero-Belt Adjacency & Mag-Rail Demo" width="720" />
+  <img src="./docs/assets/demo-hex-flow.gif" alt="零传送带邻接流转与定向磁轨动画演示" width="720" />
 </div>
 
 <br />
 
 <table>
   <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/hex-grid.svg" width="44" alt="Hex Grid" /></td>
+    <td width="64" align="center"><img src="./docs/assets/icons/hex-grid.svg" width="44" alt="六边形邻接" /></td>
     <td>
-      <strong>Zero-Belt Adjacency &amp; Smart Defaults</strong><br />
-      Adjacent buildings transfer matching items automatically—zero conveyors or sorters to micromanage. Production buildings infer sensible default recipes from neighboring ores &amp; outputs on placement.
+      <strong>零传送带邻接直连 &amp; 智能配方推断</strong><br />
+      相邻六边形建筑按需自动传输物料，彻底告别机械拉带；放置熔炉、制造台、化工与研究站时，会根据周边矿脉与产物<strong>自动推断默认配方</strong>。
     </td>
   </tr>
   <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/mag-rail.svg" width="44" alt="Mag-Rail" /></td>
+    <td width="64" align="center"><img src="./docs/assets/icons/mag-rail.svg" width="44" alt="定向磁轨" /></td>
     <td>
-      <strong>Non-Crossing Mag-Rails &amp; Interchanges</strong><br />
-      Long-distance logistics auto-route via BFS shortest paths around rifts and lakes. Rails <em>cannot cross</em> unless routed through a <strong>Mag-Rail Junction</strong> (supporting up to 3 independent crossing streams).
+      <strong>防交叉定向磁轨 &amp; 立体交枢纽</strong><br />
+      跨格远程传输使用 BFS 自动寻找最短路线，默认<strong>不可交叉</strong>；如需跨线，必须建造占格且耗电的「<strong>磁轨立交枢纽</strong>」（单格最多 3 轨立体交叉）。
     </td>
   </tr>
   <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/thermal-beacon.svg" width="44" alt="Thermal & Resonance" /></td>
+    <td width="64" align="center"><img src="./docs/assets/icons/thermal-beacon.svg" width="44" alt="热力与共振" /></td>
     <td>
-      <strong>Competing Spatial Synergies</strong><br />
-      Every hex choice creates real trade-offs: Wind Turbines suffer <code>-25%</code> wake turbulence when stacked; Resonance Beacons grant <code>+50%</code> speed but emit <code>+1</code> heat; buildings overheat (<code>-30%</code>) at heat ≥ 3 unless cooled by Water (<code>-2</code>) or Cryo Radiators (<code>-2</code>, or <code>-3</code> beside water).
+      <strong>互相拉扯的四大空间博弈</strong><br />
+      风力涡轮机紧贴摆放触发 <code>-25%</code> 尾流干扰；增幅共振塔为周围 6 格提供 <code>+50%</code> 加速，同时附加 <code>+1</code> 热负荷；热负荷 ≥ 3 将触发过热降速（<code>-30%</code>），需借水域（<code>-2</code>）或低温散热塔（<code>-2</code>，邻水增强至 <code>-3</code>）破局。
     </td>
   </tr>
   <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/dyson-sphere.svg" width="44" alt="Dyson Sphere" /></td>
+    <td width="64" align="center"><img src="./docs/assets/icons/dyson-sphere.svg" width="44" alt="戴森球" /></td>
     <td>
-      <strong>3 Specialized Planets &amp; Live 3D Dyson Sphere</strong><br />
-      Progress across <strong>Terra</strong> (balanced homeworld), <strong>Ignis Forge</strong> (titanium/silicon powerhouse with zero water), and <strong>Helios Lock</strong> (tidally locked 2.0× solar launchpad). Launch Solar Sails and Carrier Rockets to watch your rotating 3D Dyson Shell enclose the star.
+      <strong>三颗特化星球 &amp; 3D 戴森球建设</strong><br />
+      从均衡母星「<strong>苍蓝摇篮</strong>」起步，解锁富钛高硅且无水域的「<strong>炽岩熔域</strong>」与半星永昼 2.0× 光照的「<strong>永昼观星台</strong>」，跨星调度物流、弹射太阳帆、发射运载火箭闭合永久戴森壳层。
     </td>
   </tr>
   <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/blueprint-puzzle.svg" width="44" alt="Blueprint Challenges" /></td>
+    <td width="64" align="center"><img src="./docs/assets/icons/blueprint-puzzle.svg" width="44" alt="极限挑战" /></td>
     <td>
-      <strong>4 Compact Blueprint Challenges</strong><br />
-      Test your spatial mastery on isolated 19-hex and 37-hex puzzle worlds (<em>Compact Blue Lab</em>, <em>Thermal Maze</em>, <em>Rail Weave</em>, <em>Mini Dyson Array</em>) with S / A / B efficiency rankings—without touching your Campaign save.
+      <strong>4 关独立极限蓝图挑战</strong><br />
+      在 19 格与 37 格微型星球上挑战紧凑布局极限（<em>微型蓝糖工坊</em>、<em>散热迷宫</em>、<em>磁轨立交术</em>、<em>迷你戴森阵</em>），争夺 S / A / B 评级，完全独立不覆盖主线存档。
     </td>
   </tr>
 </table>
 
 <div align="center">
-  <img src="./docs/assets/synergy-mechanics.gif" alt="Competing Spatial Synergy Rules" width="760" />
+  <img src="./docs/assets/synergy-mechanics.gif" alt="三大空间协同机制动态图解" width="760" />
 </div>
 
 ---
 
-## 📦 Content Scale & Features
+## 📦 内容规模与体验特性
 
-| Domain | Included in v1.0 |
+| 模块 | v1.0 已实现内容 |
 | :--- | :--- |
-| **Industrial Chain** | **28 Items**, **21 Clean-Ratio Recipes**, **5 Color Science Matrices** (Blue / Red / Yellow / Green / White) + Solar Sails & Carrier Rockets |
-| **Structures & Tools** | **18 Unique Buildings** + Mag-Rail Routing Tool + Rift Terraforming + 100% Free Demolish Refund |
-| **Tech Progression** | **8 Core Technologies** (unlocking planets, logistics towers, Dyson Swarm/Shell & Singularity Victory) + **3 Infinite Repeatable Upgrades** |
-| **Telemetry Overlays** | **4 Map Overlays**: Standard, Power Grid Coverage, Thermal Heat Map, and Bottleneck Highlighter |
-| **Quality of Life** | Live hover-ghost synergy previews (`+50%`, `-25%`, `Overheat`), 1-click Starter Demo Layout, 60s Production/Consumption Rate Table, Local Autosave + JSON Backup, and up to **4-Hour Offline Simulation** |
-| **Audio & Feel** | Procedural **WebAudio Pentatonic Synth** (building chimes, launches, tech chords) with instant mute toggle |
+| **戴森球工业链** | **28 种物品**、**21 条整洁配比配方**、**五色科研矩阵**（蓝 / 红 / 黄 / 绿 / 白）+ 太阳帆与小型运载火箭 |
+| **建筑与工具** | **18 种独立建筑** + 定向磁轨工具 + 裂谷地基重塑 + **拆除 100% 全额返还建材** |
+| **科技与终局** | **8 项主线科技**（解锁星球、星际物流塔、戴森云/壳层与主脑奇点终局）+ **3 项无限重复强化科技** |
+| **战术叠加层** | **4 种实时地图视图**：标准视图、电网覆盖视图、热负荷视图、瓶颈高亮视图 |
+| **减负与长线** | 地图矿脉/配方微标、右下角实时地形遥测条、悬停预览 `+50%` / `-25%` / `过热警告`、一键部署示范产线、内置指南 (`?`)、本地自动存档 + JSON 备份、最长 **4 小时离线演进报告** |
+| **视听手感** | 纯代码 **WebAudio 五声音阶合成器**（建造、弹射、科研和弦），支持一键静音 |
 
 ---
 
-## 🎮 Controls & Shortcuts
+## 🎮 操作与快捷键
 
-| Input | Action |
+| 按键 / 手势 | 功能说明 |
 | :--- | :--- |
-| **Left Click** | Place selected building / Select existing building to inspect |
-| **Right Click** | Cancel active tool, or **demolish** (100% resource refund) |
-| **Drag / `WASD` / Arrows** | Pan planetary camera |
-| **Mouse Wheel** | Zoom in / out |
-| **`Alt` + Left Click** | Eyedropper (pick building type under cursor) |
-| **`1` – `5`** | Switch Build Dock category (Extract / Power / Production / Logistics / Dyson) |
-| **`L`** | Mag-Rail routing tool |
-| **`X`** | Demolish mode |
-| **`T`** | Open / close Tech Tree |
-| **`Space`** | Pause / Resume simulation |
-| **`Esc`** | Cancel tool / Close modal / Deselect |
+| **左键点击** | 放置当前建筑 / 选中已有建筑打开右侧检查器 |
+| **右键点击** | 取消当前工具，或在选择模式下**直接拆除**（100% 返还） |
+| **拖拽 / `WASD` / 方向键** | 平移星球画布视野 |
+| **鼠标滚轮** | 缩放视野 |
+| **`Alt` + 左键** | 吸管取色（复制鼠标下方建筑类型） |
+| **`1` – `5`** | 快速切换底部建造分类（采集 / 电力 / 生产 / 物流 / 戴森） |
+| **`L`** | 切换定向磁轨连接工具 |
+| **`X`** | 切换拆除模式 |
+| **`T`** | 打开 / 关闭科技树 |
+| **`Space`** | 暂停 / 恢复仿真 |
+| **`Esc`** | 取消工具 / 关闭弹窗 / 取消选中 |
 
 ---
 
-## 🚀 Quick Start
+## 🚀 本地运行
 
-Requires **Node.js 20+**.
+需要 **Node.js 20+** 环境。
 
 ```bash
-# 1. Clone the repository
+# 1. 克隆仓库
 git clone https://github.com/luyixs/helios-hex.git
 cd helios-hex
 
-# 2. Install dependencies
+# 2. 安装依赖
 npm install
 
-# 3. Start the development server
+# 3. 启动本地开发服务器
 npm run dev
 ```
 
-Open the local URL printed by Vite (default `http://localhost:5173`) in your browser.
+启动后在浏览器打开终端输出的本地地址（默认 `http://localhost:5173`）即可开始游玩。
 
-### Scripts
+### 常用脚本
 
 ```bash
-npm run dev        # Start Vite dev server
-npm run typecheck  # Strict TypeScript check (tsc --noEmit)
-npm test           # Run Vitest simulation test suite
-npm run build      # Typecheck + production bundle build
+npm run dev        # 启动 Vite 开发服务器
+npm run typecheck  # 严格 TypeScript 类型检查
+npm test           # 运行 Vitest 仿真内核单元测试
+npm run build      # 类型检查并构建生产包
 ```
 
 ---
 
-## 🏗️ Architecture
+## 🏗️ 项目架构
 
 ```text
 helios-hex/
-├── docs/assets/          # Hero artwork, SVG logo & icon pack, live screenshots & GIFs
-├── public/               # Static favicon
+├── docs/assets/          # 主视觉图、SVG Logo 与图标集、实机截图、动态 GIF 示例
+├── public/               # 网站图标
 └── src/
-    ├── sim/              # Pure decoupled TypeScript simulation kernel (zero React/DOM deps)
-    │   ├── types.ts      # Strict domain types
-    │   ├── hex.ts        # Pointy-top axial geometry & non-crossing BFS rail pathfinder
-    │   ├── catalog.ts    # 28 items, 21 recipes, 18 buildings, techs & smart recipe inference
-    │   ├── fields.ts     # Power BFS coverage, heat map, synergies & hover ghost preview
-    │   ├── planets.ts    # Terra / Ignis / Helios worlds + 4 compact Challenge maps
-    │   ├── engine.ts     # 10 Hz fixed-step simulation & bounded offline fast-forward
-    │   ├── actions.ts    # Pure state mutators with 100% demolish refund invariant
-    │   ├── storage.ts    # localStorage persistence & JSON import/export
-    │   └── __tests__/    # Vitest unit & end-to-end production loop tests
-    ├── canvas/           # 60 FPS High-DPI HTML5 Canvas renderers
-    │   ├── HexCanvas.tsx         # Interactive hex board, overlays, flow particles & launch arcs
-    │   ├── drawBuilding.ts       # Procedural vector art for all 18 structures
-    │   └── DysonOrbitalCanvas.tsx# 3D-projected star, solar sail swarm & geodesic Dyson shell
-    ├── audio/synth.ts    # Procedural pentatonic WebAudio synthesizer
-    ├── store/            # Zustand bridge & zero-overhead visual event bus
-    ├── components/       # Aerospace telemetry HUD & modals
-    └── styles/theme.css  # Matte Obsidian & Solar Gold Vanilla CSS design system
+    ├── sim/              # 纯 TypeScript 确定性仿真内核（与 React/DOM 完全解耦）
+    │   ├── types.ts      # 严格类型定义
+    │   ├── hex.ts        # 尖顶六边形几何数学与防交叉 BFS 磁轨寻路
+    │   ├── catalog.ts    # 28 物品、21 配方、18 建筑、科技树与智能配方推断
+    │   ├── fields.ts     # 电网连通 BFS、热负荷图、协同倍率与悬停预览计算
+    │   ├── planets.ts    # 三大主线星球与 4 张微型挑战地图生成器
+    │   ├── engine.ts     # 10 Hz 固定步长引擎与离线收益演进器
+    │   ├── actions.ts    # 纯状态操作与 100% 拆除返还不变量
+    │   ├── storage.ts    # localStorage 本地持久化与 JSON 导入导出
+    │   └── __tests__/    # Vitest 核心机制与完整闭环单元测试
+    ├── canvas/           # 60 FPS 高清 HTML5 Canvas 渲染层
+    │   ├── HexCanvas.tsx         # 六边形主画布、叠加层、流光粒子与发射轨迹
+    │   ├── drawBuilding.ts       # 18 种建筑定制矢量图腾与动态动画
+    │   └── DysonOrbitalCanvas.tsx# 3D 投影恒星、太阳帆环带与戴森壳层渲染
+    ├── audio/synth.ts    # WebAudio 五声音阶程序化音效合成器
+    ├── store/            # Zustand 状态桥接与零开销视觉粒子队列
+    ├── components/       # 航天遥测风 HUD 与业务弹窗
+    └── styles/theme.css  # 深空炭蓝 + 琥珀金纯 Vanilla CSS 设计系统
 ```
 
 ---
 
-## 🗺️ Roadmap & Ideas
+## 🗺️ 后续规划
 
-- [ ] Area blueprint copy / paste & shareable blueprint codes
-- [ ] Additional exotic star systems (Ice Giant / Neutron Star)
-- [ ] Touch-first pinch-zoom & mobile compact controls
-- [ ] Custom challenge map editor
+- [ ] 区域框选蓝图复制粘贴 & 蓝图码分享
+- [ ] 更多异星生态（冰巨星 / 中子星）与星际奇观
+- [ ] 移动端触屏双指缩放与精简操作栏
+- [ ] 自定义挑战地图编辑器
 
-Contributions, issues, and feature ideas are warmly welcome! Feel free to open an issue or submit a pull request.
+欢迎提 Issue、讨论数值与布局思路，或直接提交 Pull Request！
 
 ---
 
-## 📄 License
+## 📄 开源协议
 
-Released under the [MIT License](./LICENSE). Copyright © 2026 [luyixs](https://github.com/luyixs).
+本项目基于 [MIT License](./LICENSE) 开源。Copyright © 2026 [luyixs](https://github.com/luyixs)。

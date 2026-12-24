@@ -52,7 +52,7 @@ export function pushVisualEvent(e: VisualEvent): void {
   }
 }
 
-export type ModalId = 'none' | 'tech' | 'dyson' | 'stats' | 'challenges' | 'save';
+export type ModalId = 'none' | 'tech' | 'dyson' | 'stats' | 'challenges' | 'save' | 'help';
 
 export interface CameraRequest {
   seq: number;
@@ -64,6 +64,8 @@ interface GameStore {
   campaignBackup: GameState | null;
   selectedTool: ToolId;
   selectedHexKey: string | null;
+  hoveredHexKey: string | null;
+  hoveredDockTool: string | null;
   railStartHex: string | null;
   overlayMode: OverlayMode;
   activeModal: ModalId;
@@ -79,6 +81,8 @@ interface GameStore {
   setTool: (tool: ToolId) => void;
   setDockCategory: (cat: 'extract' | 'power' | 'production' | 'logistics' | 'dyson') => void;
   setSelectedHex: (key: string | null) => void;
+  setHoveredHex: (key: string | null) => void;
+  setHoveredDockTool: (id: string | null) => void;
   setRailStartHex: (key: string | null) => void;
   setOverlayMode: (mode: OverlayMode) => void;
   setActiveModal: (modal: ModalId) => void;
@@ -149,6 +153,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   campaignBackup: null,
   selectedTool: 'select',
   selectedHexKey: null,
+  hoveredHexKey: null,
+  hoveredDockTool: null,
   railStartHex: null,
   overlayMode: 'standard',
   activeModal: 'none',
@@ -186,6 +192,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setDockCategory: (cat) => set({ dockCategory: cat }),
   setSelectedHex: (key) => set({ selectedHexKey: key }),
+  setHoveredHex: (key) => {
+    if (get().hoveredHexKey !== key) set({ hoveredHexKey: key });
+  },
+  setHoveredDockTool: (id) => {
+    if (get().hoveredDockTool !== id) set({ hoveredDockTool: id });
+  },
   setRailStartHex: (key) => set({ railStartHex: key }),
   setOverlayMode: (mode) => {
     synth.playClick();

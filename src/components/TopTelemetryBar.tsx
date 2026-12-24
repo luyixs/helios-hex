@@ -1,7 +1,7 @@
 import {
   BarChart3,
+  CircleHelp,
   Cpu,
-  Globe,
   Hexagon,
   Orbit,
   Pause,
@@ -68,6 +68,7 @@ export function TopTelemetryBar() {
             <Hexagon size={14} />
           </div>
           <h1>星环工业</h1>
+          <span className="brand-sub mono">HeliosHex</span>
         </div>
 
         {game.mode === 'campaign' ? (
@@ -78,10 +79,16 @@ export function TopTelemetryBar() {
                 id={`planet-tab-${p.id}`}
                 className={`pill-btn ${game.activePlanetId === p.id ? 'active' : ''}`}
                 disabled={!p.unlocked}
-                title={p.unlocked ? `${p.name} · 光照 ×${p.solarMult.toFixed(1)}` : '完成对应科技解锁航线'}
+                title={p.unlocked ? `${p.name} · ${p.subtitle} · 光照 ×${p.solarMult.toFixed(1)}` : '完成对应科技解锁航线'}
                 onClick={() => changePlanet(p.id)}
               >
-                <Globe size={13} />
+                <span
+                  className="dot"
+                  style={{
+                    backgroundColor: p.unlocked ? p.accentColor : '#475569',
+                    opacity: game.activePlanetId === p.id ? 1 : 0.65,
+                  }}
+                />
                 <span>{p.name}</span>
               </button>
             ))}
@@ -137,7 +144,7 @@ export function TopTelemetryBar() {
             id="btn-open-tech"
             className="tech-pill"
             onClick={() => setActiveModal('tech')}
-            title="打开科技树"
+            title="打开科技树 (T)"
           >
             <Cpu size={13} style={{ color: '#38BDF8' }} />
             <span>{techText}</span>
@@ -159,6 +166,9 @@ export function TopTelemetryBar() {
         </button>
         <button id="btn-open-save" className="icon-btn" title="存档管理" onClick={() => setActiveModal('save')}>
           <Save size={16} />
+        </button>
+        <button id="btn-open-help" className="icon-btn" title="玩法规则与快捷键" onClick={() => setActiveModal('help')}>
+          <CircleHelp size={16} />
         </button>
         <button id="btn-toggle-mute" className="icon-btn" title="切换音效" onClick={toggleMute}>
           {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
