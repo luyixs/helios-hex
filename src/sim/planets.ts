@@ -1,5 +1,6 @@
 import { emptyModifiers, recomputePlanetFields } from './fields';
-import { hexKey, hexesInRadius } from './hex';
+import { hexKey, hexesInRadius, sectorForAxial } from './hex';
+import { createStarterOrders } from './orders';
 import type {
   BuildingInstance,
   BuildingType,
@@ -10,6 +11,7 @@ import type {
   OreType,
   PlanetState,
   RecipeId,
+  SectorDef,
   TerrainType,
 } from './types';
 
@@ -23,8 +25,14 @@ function makeBuilding(
     id,
     type,
     hexKey: key,
+    layer: 0,
+    tier: 1,
     recipeId,
     rotation: 0,
+    liftDirection: 'up',
+    filterItem: null,
+    safetyStockItem: null,
+    safetyStockMin: 0,
     progress: 0,
     inputBuffer: {},
     outputBuffer: {},
@@ -45,26 +53,48 @@ function makeBuilding(
     modifiers: emptyModifiers(),
     lastProducedItem: null,
     launchCooldown: 0,
+    lineTag: null,
   };
 }
 
-function makeEmptyTiles(radius: number, defaultTerrain: TerrainType = 'ground'): Record<string, HexTile> {
+function makeEmptyTiles(
+  radius: number,
+  coreRadius = radius,
+  defaultTerrain: TerrainType = 'ground'
+): Record<string, HexTile> {
   const tiles: Record<string, HexTile> = {};
   for (const { q, r } of hexesInRadius({ q: 0, r: 0 }, radius)) {
     const k = hexKey(q, r);
-    tiles[k] = { key: k, q, r, terrain: defaultTerrain, ore: null, buildingId: null };
+    tiles[k] = {
+      key: k,
+      q,
+      r,
+      terrain: defaultTerrain,
+      ore: null,
+      sectorId: sectorForAxial(q, r, coreRadius),
+      buildingId: null,
+      upperBuildingId: null,
+    };
   }
   return tiles;
 }
 
-function paintTerrain(tiles: Record<string, HexTile>, coords: Array<[number, number]>, terrain: TerrainType): void {
+function paintTerrain(
+  tiles: Record<string, HexTile>,
+  coords: Array<[number, number]>,
+  terrain: TerrainType
+): void {
   for (const [q, r] of coords) {
     const t = tiles[hexKey(q, r)];
     if (t && !t.buildingId) t.terrain = terrain;
   }
 }
 
-function paintOre(tiles: Record<string, HexTile>, coords: Array<[number, number]>, ore: OreType): void {
+function paintOre(
+  tiles: Record<string, HexTile>,
+  coords: Array<[number, number]>,
+  ore: OreType
+): void {
   for (const [q, r] of coords) {
     const t = tiles[hexKey(q, r)];
     if (t && t.terrain !== 'rift' && t.terrain !== 'water') {
@@ -75,152 +105,167 @@ function paintOre(tiles: Record<string, HexTile>, coords: Array<[number, number]
 
 function makeEmptyPower() {
   return {
-    generationMW: 12,
+    generationMW: 18,
     demandMW: 0,
     ratio: 1,
-    renewableMW: 12,
+    renewableMW: 18,
     thermalMW: 0,
     dysonDrawMW: 0,
+    batteryStoredMJ: 0,
+    batteryCapacityMJ: 0,
     coverageCount: 0,
     totalBuildings: 1,
   };
 }
 
+function makeFullUnlockedSector(): Record<string, SectorDef> {
+  return {
+    sector_core: {
+      id: 'sector_core',
+      name: '全星开放区',
+      subtitle: '已勘探',
+      unlockCostCR: 0,
+      unlocked: true,
+      centerKey: '0,0',
+    },
+  };
+}
+
+/**
+ * Radius-10 Terra (331 hexes!) divided into 1 unlocked starter Core Sector (radius 4 = 61 hexes)
+ * + 6 purchasable specialized outer Industrial Sectors!
+ */
 export function createTerraPlanet(): PlanetState {
-  const tiles = makeEmptyTiles(6);
+  const tiles = makeEmptyTiles(10, 4);
 
-  // Scenic lakes (cooling + chem boost)
+  const sectors: Record<string, SectorDef> = {
+    sector_core: {
+      id: 'sector_core',
+      name: '核心起手园区',
+      subtitle: '铁/铜/煤/石均衡带 · 61 格',
+      unlockCostCR: 0,
+      unlocked: true,
+      centerKey: '0,0',
+    },
+    sector_e: {
+      id: 'sector_e',
+      name: '东区 · 赤道光伏带',
+      subtitle: '高光照带 + 富铁铜矿脉',
+      unlockCostCR: 300,
+      unlocked: false,
+      centerKey: '7,0',
+    },
+    sector_nw: {
+      id: 'sector_nw',
+      name: '西北 · 风脊能源高地',
+      subtitle: '连片高风带 + 富煤与石矿',
+      unlockCostCR: 350,
+      unlocked: false,
+      centerKey: '-4,-4',
+    },
+    sector_ne: {
+      id: 'sector_ne',
+      name: '东北 · 北湖化工湾区',
+      subtitle: '大面积冷却水域 + 原油油井',
+      unlockCostCR: 420,
+      unlocked: false,
+      centerKey: '4,-7',
+    },
+    sector_w: {
+      id: 'sector_w',
+      name: '西区 · 赤道硅谷工业带',
+      subtitle: '富硅矿簇 + 赤道光照带',
+      unlockCostCR: 500,
+      unlocked: false,
+      centerKey: '-7,0',
+    },
+    sector_sw: {
+      id: 'sector_sw',
+      name: '西南 · 深谷重工地热带',
+      subtitle: '裂谷地热位 + 巨型铁煤群',
+      unlockCostCR: 600,
+      unlocked: false,
+      centerKey: '-4,7',
+    },
+    sector_se: {
+      id: 'sector_se',
+      name: '东南 · 稀矿深勘特区',
+      subtitle: '富油 + 钛/硅稀矿口袋 + 水域',
+      unlockCostCR: 750,
+      unlocked: false,
+      centerKey: '4,4',
+    },
+  };
+
+  // --- Core Sector (dist <= 4) hand-tuned generous layout ---
+  paintTerrain(tiles, [[0, -2], [1, -2], [-2, 3], [-1, 3]], 'water');
+  paintTerrain(tiles, [[-3, 1], [-3, 2], [2, -4], [3, -4]], 'wind');
+  paintTerrain(tiles, [[4, 0], [-4, 0]], 'solar');
+  paintTerrain(tiles, [[2, 1], [-2, -1]], 'rift');
+
+  paintOre(tiles, [[1, 0], [2, 0], [2, -1]], 'iron_ore');
+  paintOre(tiles, [[-1, 1], [-2, 1], [-2, 2]], 'copper_ore');
+  paintOre(tiles, [[0, 1], [0, 2], [-1, 2]], 'coal');
+  paintOre(tiles, [[-1, -1], [-1, -2], [0, -3]], 'stone');
+  paintOre(tiles, [[3, -2], [0, -4]], 'crude_oil');
+
+  // --- Sector E (East: Solar Belt + Rich Iron & Copper) ---
   paintTerrain(
     tiles,
-    [
-      [0, -2],
-      [1, -2],
-      [-2, 3],
-      [-1, 3],
-      [3, -1],
-      [3, 0],
-    ],
-    'water'
-  );
-
-  // High wind ridges
-  paintTerrain(
-    tiles,
-    [
-      [-3, 1],
-      [-3, 2],
-      [-4, 2],
-      [2, -4],
-      [3, -4],
-      [3, -5],
-      [1, 4],
-      [0, 5],
-    ],
-    'wind'
-  );
-
-  // Equatorial solar bands on flanks
-  paintTerrain(
-    tiles,
-    [
-      [4, 0],
-      [5, 0],
-      [6, 0],
-      [-4, 0],
-      [-5, 0],
-      [-6, 0],
-      [5, -1],
-      [4, 1],
-      [-5, 1],
-      [-4, -1],
-    ],
+    [[5, 0], [6, 0], [7, 0], [8, 0], [9, 0], [6, -1], [7, -1], [8, -1], [5, 1], [6, 1], [7, 1]],
     'solar'
   );
+  paintOre(tiles, [[6, -2], [7, -2], [8, -2], [8, -3]], 'iron_ore');
+  paintOre(tiles, [[5, 2], [6, 2], [7, 2]], 'copper_ore');
+  paintTerrain(tiles, [[9, -2], [8, 1]], 'rift');
 
-  // Strategic canyon rifts creating interesting rail weaving corridors
+  // --- Sector NE (North-East: Cooling Lakes + Oil Fields) ---
   paintTerrain(
     tiles,
-    [
-      [2, 1],
-      [2, 2],
-      [-2, -1],
-      [-3, 0],
-      [0, 3],
-      [1, 3],
-      [4, -3],
-      [-1, -4],
-    ],
+    [[2, -5], [3, -5], [3, -6], [4, -6], [2, -6], [5, -7], [5, -8]],
+    'water'
+  );
+  paintOre(tiles, [[1, -6], [1, -7], [4, -7], [4, -8], [6, -7], [6, -8]], 'crude_oil');
+  paintOre(tiles, [[2, -8], [3, -8], [3, -9]], 'coal');
+  paintTerrain(tiles, [[6, -5], [7, -6]], 'wind');
+
+  // --- Sector NW (North-West: Wind Ridges + Coal & Stone) ---
+  paintTerrain(
+    tiles,
+    [[-1, -5], [-2, -5], [-3, -4], [-4, -3], [-3, -5], [-2, -6], [-1, -7], [0, -7]],
+    'wind'
+  );
+  paintOre(tiles, [[-4, -2], [-5, -2], [-5, -1], [-6, -1]], 'coal');
+  paintOre(tiles, [[-2, -4], [-3, -3], [-4, -4], [-3, -6]], 'stone');
+  paintOre(tiles, [[-1, -8], [-2, -7]], 'silicon_ore');
+  paintTerrain(tiles, [[-5, -4], [-4, -5]], 'rift');
+
+  // --- Sector W (West: Silicon Valley + Equatorial Solar) ---
+  paintTerrain(
+    tiles,
+    [[-5, 0], [-6, 0], [-7, 0], [-8, 0], [-9, 0], [-6, 1], [-7, 1], [-8, 1], [-5, -1], [-6, -1]],
+    'solar'
+  );
+  paintOre(tiles, [[-6, 2], [-7, 2], [-8, 2], [-7, 3], [-8, 3]], 'silicon_ore');
+  paintOre(tiles, [[-5, 3], [-6, 3], [-5, 4]], 'copper_ore');
+  paintTerrain(tiles, [[-9, 2], [-8, -1]], 'rift');
+
+  // --- Sector SW (South-West: Geothermal Rifts + Heavy Iron & Coal) ---
+  paintTerrain(
+    tiles,
+    [[-1, 5], [-2, 6], [-3, 7], [-4, 7], [-5, 7], [-2, 8], [-1, 8]],
     'rift'
   );
+  paintOre(tiles, [[-3, 5], [-4, 5], [-4, 6], [-5, 6], [-6, 6]], 'iron_ore');
+  paintOre(tiles, [[-1, 6], [-2, 7], [-1, 7], [0, 7], [0, 8]], 'coal');
+  paintTerrain(tiles, [[-3, 8], [-4, 8]], 'wind');
 
-  // Hand-tuned rich starter clusters near Core (within radius 2-3!)
-  paintOre(
-    tiles,
-    [
-      [2, -1],
-      [2, 0],
-      [1, 0], // easy adjacency to core!
-      [4, -2],
-      [5, -2],
-    ],
-    'iron_ore'
-  );
-  paintOre(
-    tiles,
-    [
-      [-1, 1],
-      [-2, 1],
-      [-2, 2],
-      [-4, 3],
-      [-3, 4],
-    ],
-    'copper_ore'
-  );
-  paintOre(
-    tiles,
-    [
-      [0, 1],
-      [0, 2],
-      [-1, 2],
-      [2, 4],
-      [1, 5],
-    ],
-    'coal'
-  );
-  paintOre(
-    tiles,
-    [
-      [-1, -1],
-      [-1, -2],
-      [0, -3],
-      [-3, -2],
-    ],
-    'stone'
-  );
-
-  // Crude oil wells at outer rim
-  paintOre(
-    tiles,
-    [
-      [0, -4],
-      [1, -5],
-      [3, 2],
-      [2, 3],
-      [-5, 3],
-      [-4, 4],
-    ],
-    'crude_oil'
-  );
-
-  // One small silicon pocket on Terra rim so stone fallback isn't mandatory forever
-  paintOre(
-    tiles,
-    [
-      [-2, -3],
-      [-3, -3],
-    ],
-    'silicon_ore'
-  );
+  // --- Sector SE (South-East: Rare Titanium/Silicon Pockets + Oil + Lake) ---
+  paintTerrain(tiles, [[2, 5], [3, 5], [2, 6], [3, 6]], 'water');
+  paintOre(tiles, [[4, 3], [5, 3], [5, 4], [4, 4]], 'titanium_ore');
+  paintOre(tiles, [[1, 6], [1, 7], [2, 7], [3, 7]], 'crude_oil');
+  paintOre(tiles, [[4, 5], [5, 5], [6, 4]], 'silicon_ore');
+  paintTerrain(tiles, [[1, 8], [2, 8]], 'solar');
 
   const core = makeBuilding('terra_core', 'core', hexKey(0, 0));
   tiles[hexKey(0, 0)].buildingId = core.id;
@@ -228,101 +273,46 @@ export function createTerraPlanet(): PlanetState {
   return {
     id: 'terra',
     name: '苍蓝摇篮',
-    subtitle: '母星 · 均衡工业带',
-    radius: 6,
+    subtitle: '母星 · 331 格可扩张园区',
+    radius: 10,
     solarMult: 1.0,
     windMult: 1.0,
-    themeColor: '#0E2438',
-    accentColor: '#38BDF8',
+    themeColor: '#EEF2F6',
+    accentColor: '#2563EB',
     biome: 'terra',
     unlocked: true,
+    sectors,
     tiles,
     buildings: { [core.id]: core },
-    rails: [],
+    beltsL0: {},
+    beltsL1: {},
     power: makeEmptyPower(),
     manualExtractCooldown: 0,
   };
 }
 
 export function createIgnisPlanet(): PlanetState {
-  const tiles = makeEmptyTiles(5);
+  const tiles = makeEmptyTiles(7, 7);
 
-  // Rich equatorial solar bands
   paintTerrain(
     tiles,
     [
-      [2, 0],
-      [3, 0],
-      [4, 0],
-      [5, 0],
-      [-2, 0],
-      [-3, 0],
-      [-4, 0],
-      [-5, 0],
-      [3, -1],
-      [-3, 1],
-      [2, -1],
-      [-2, 1],
+      [2, 0], [3, 0], [4, 0], [5, 0], [6, 0],
+      [-2, 0], [-3, 0], [-4, 0], [-5, 0], [-6, 0],
+      [3, -1], [-3, 1], [4, -1], [-4, 1],
     ],
     'solar'
   );
-
-  // Lava rifts (zero water on Ignis -> forces cryo radiators!)
   paintTerrain(
     tiles,
-    [
-      [1, 1],
-      [0, 2],
-      [-1, -2],
-      [2, -3],
-      [-3, -1],
-      [3, 1],
-      [-2, 4],
-    ],
+    [[1, 1], [0, 2], [-1, -2], [2, -3], [-3, -1], [3, 1], [-2, 4], [4, -4], [-4, 3]],
     'rift'
   );
 
-  // Abundant Titanium & Silicon
-  paintOre(
-    tiles,
-    [
-      [1, 0],
-      [1, -1],
-      [2, -1],
-      [2, -2],
-      [3, -2],
-    ],
-    'titanium_ore'
-  );
-  paintOre(
-    tiles,
-    [
-      [-1, 0],
-      [-1, 1],
-      [-2, 1],
-      [-2, 2],
-      [-3, 2],
-    ],
-    'silicon_ore'
-  );
-  paintOre(
-    tiles,
-    [
-      [0, -1],
-      [0, -2],
-      [-1, -1],
-    ],
-    'iron_ore'
-  );
-  paintOre(
-    tiles,
-    [
-      [0, 1],
-      [1, 2],
-      [2, 2],
-    ],
-    'coal'
-  );
+  paintOre(tiles, [[1, 0], [1, -1], [2, -1], [2, -2], [3, -2], [4, -2]], 'titanium_ore');
+  paintOre(tiles, [[-1, 0], [-1, 1], [-2, 1], [-2, 2], [-3, 2], [-4, 2]], 'silicon_ore');
+  paintOre(tiles, [[0, -1], [0, -2], [-1, -1], [1, -3]], 'iron_ore');
+  paintOre(tiles, [[0, 1], [1, 2], [2, 2], [2, 3]], 'coal');
 
   const core = makeBuilding('ignis_core', 'core', hexKey(0, 0));
   tiles[hexKey(0, 0)].buildingId = core.id;
@@ -330,101 +320,39 @@ export function createIgnisPlanet(): PlanetState {
   return {
     id: 'ignis',
     name: '炽岩熔域',
-    subtitle: '焦土星 · 富钛高硅 / 无水域',
-    radius: 5,
+    subtitle: '焦土星 · 富钛高硅 / 地热丰富',
+    radius: 7,
     solarMult: 1.7,
     windMult: 0.7,
-    themeColor: '#2B1612',
-    accentColor: '#F97316',
+    themeColor: '#FBF5F0',
+    accentColor: '#EA580C',
     biome: 'ignis',
     unlocked: false,
+    sectors: makeFullUnlockedSector(),
     tiles,
     buildings: { [core.id]: core },
-    rails: [],
+    beltsL0: {},
+    beltsL1: {},
     power: makeEmptyPower(),
     manualExtractCooldown: 0,
   };
 }
 
 export function createHeliosPlanet(): PlanetState {
-  const tiles = makeEmptyTiles(5);
+  const tiles = makeEmptyTiles(7, 7);
 
-  // Half-planet perpetual daylight solar side (q >= 1)
   for (const t of Object.values(tiles)) {
-    if (t.q >= 1 && !(t.q === 0 && t.r === 0)) {
-      t.terrain = 'solar';
-    } else if (t.q === 0 && t.r !== 0) {
-      t.terrain = 'wind';
-    }
+    if (t.q >= 1 && !(t.q === 0 && t.r === 0)) t.terrain = 'solar';
+    else if (t.q === 0 && t.r !== 0) t.terrain = 'wind';
   }
+  paintTerrain(tiles, [[1, 2], [1, -3], [-2, 2], [-3, 0], [3, -4], [4, -2]], 'rift');
+  paintTerrain(tiles, [[-2, -1], [-3, -1], [-2, 3], [-3, 3]], 'water');
 
-  // Dramatic terminator canyons
-  paintTerrain(
-    tiles,
-    [
-      [1, 2],
-      [1, -3],
-      [-2, 2],
-      [-3, 0],
-      [3, -4],
-    ],
-    'rift'
-  );
-
-  // Water pools on night side
-  paintTerrain(
-    tiles,
-    [
-      [-2, -1],
-      [-3, -1],
-      [-2, 3],
-    ],
-    'water'
-  );
-
-  paintOre(
-    tiles,
-    [
-      [-1, 0],
-      [-1, 1],
-      [-2, 0],
-    ],
-    'silicon_ore'
-  );
-  paintOre(
-    tiles,
-    [
-      [-1, -1],
-      [0, -2],
-      [0, -3],
-    ],
-    'stone'
-  );
-  paintOre(
-    tiles,
-    [
-      [-1, 2],
-      [0, 2],
-      [0, 3],
-    ],
-    'copper_ore'
-  );
-  paintOre(
-    tiles,
-    [
-      [2, -1],
-      [2, -2],
-    ],
-    'titanium_ore'
-  );
-  paintOre(
-    tiles,
-    [
-      [-3, 2],
-      [-4, 2],
-    ],
-    'iron_ore'
-  );
+  paintOre(tiles, [[-1, 0], [-1, 1], [-2, 0], [-3, 1]], 'silicon_ore');
+  paintOre(tiles, [[-1, -1], [0, -2], [0, -3], [-1, -3]], 'stone');
+  paintOre(tiles, [[-1, 2], [0, 2], [0, 3], [-1, 4]], 'copper_ore');
+  paintOre(tiles, [[2, -1], [2, -2], [3, -2]], 'titanium_ore');
+  paintOre(tiles, [[-3, 2], [-4, 2], [-4, 3]], 'iron_ore');
 
   const core = makeBuilding('helios_core', 'core', hexKey(0, 0));
   tiles[hexKey(0, 0)].buildingId = core.id;
@@ -432,17 +360,19 @@ export function createHeliosPlanet(): PlanetState {
   return {
     id: 'helios',
     name: '永昼观星台',
-    subtitle: '潮汐锁定星 · 戴森发射圣地',
-    radius: 5,
+    subtitle: '潮汐锁定星 · 2.0× 戴森发射基地',
+    radius: 7,
     solarMult: 2.0,
     windMult: 1.4,
-    themeColor: '#282210',
-    accentColor: '#FBBF24',
+    themeColor: '#FAF8F0',
+    accentColor: '#CA8A04',
     biome: 'helios',
     unlocked: false,
+    sectors: makeFullUnlockedSector(),
     tiles,
     buildings: { [core.id]: core },
-    rails: [],
+    beltsL0: {},
+    beltsL1: {},
     power: makeEmptyPower(),
     manualExtractCooldown: 0,
   };
@@ -472,19 +402,32 @@ export function createInitialCampaignState(): GameState {
   const helios = createHeliosPlanet();
 
   const state: GameState = {
-    version: 1,
+    version: 2,
     mode: 'campaign',
     simTime: 0,
     speed: 1,
     activePlanetId: 'terra',
     planets: { terra, ignis, helios },
     stockpile: {
-      iron_ingot: 160,
-      copper_ingot: 120,
+      iron_ingot: 180,
+      copper_ingot: 130,
+      gear: 40,
       glass: 60,
       circuit: 50,
       coil: 40,
     },
+    safetyThresholds: {
+      iron_ingot: 30,
+      copper_ingot: 25,
+      circuit: 15,
+    },
+    credits: 200,
+    reputation: 60,
+    orders: createStarterOrders(0),
+    orderHistory: [],
+    nextOrderSeq: 4,
+    orderSpawnTimer: 0,
+    onboardingStep: 0,
     globalMatrices: {
       blue_matrix: 0,
       red_matrix: 0,
@@ -495,7 +438,7 @@ export function createInitialCampaignState(): GameState {
     totalProduced: {},
     unlockedTechs: [],
     infiniteLevels: { inf_mining: 0, inf_speed: 0, inf_dyson: 0 },
-    activeTechId: 'fluid_chem',
+    activeTechId: 'multi_layer_belt',
     techProgress: {},
     completedMilestones: [],
     dyson: createInitialDyson(),
@@ -532,8 +475,9 @@ export const CHALLENGES: ChallengeDef[] = [
     aRankThreshold: 13,
     unlockedTechs: [],
     startingStockpile: {
-      iron_ingot: 240,
+      iron_ingot: 260,
       copper_ingot: 180,
+      gear: 60,
       glass: 100,
       circuit: 80,
       coil: 60,
@@ -559,6 +503,7 @@ export const CHALLENGES: ChallengeDef[] = [
     startingStockpile: {
       iron_ingot: 320,
       copper_ingot: 220,
+      gear: 80,
       glass: 180,
       circuit: 140,
       coil: 100,
@@ -568,21 +513,22 @@ export const CHALLENGES: ChallengeDef[] = [
     biome: 'ignis',
   },
   {
-    id: 'ch_rail_weave',
-    name: '磁轨立交术',
-    subtitle: '37 格跨裂谷非交叉布线',
-    description: '裂谷将铁/铜/硅岛屿隔开。用尽可能少的立交枢纽铺设磁轨，实现处理器 ≥ 8/分钟。',
+    id: 'ch_sky_weave',
+    name: '立体高架立交术',
+    subtitle: '37 格 L0/L1 双层跨谷物流',
+    description: '裂谷将铁/铜/硅岛屿隔开。运用垂直升降梯与 L1 高架传送带跨越地形，实现处理器 ≥ 8/分钟。',
     radius: 3,
     targetItem: 'processor',
     targetRatePerMin: 8,
     sustainSec: 5,
-    sRankMetric: 'junctions',
-    sRankThreshold: 2,
-    aRankThreshold: 4,
-    unlockedTechs: ['solar_thermal', 'high_speed_rail'],
+    sRankMetric: 'belts',
+    sRankThreshold: 14,
+    aRankThreshold: 22,
+    unlockedTechs: ['multi_layer_belt', 'solar_thermal', 'high_speed_belt'],
     startingStockpile: {
       iron_ingot: 400,
       copper_ingot: 250,
+      gear: 120,
       glass: 160,
       circuit: 120,
       coil: 80,
@@ -604,10 +550,11 @@ export const CHALLENGES: ChallengeDef[] = [
     sRankMetric: 'buildings',
     sRankThreshold: 16,
     aRankThreshold: 22,
-    unlockedTechs: ['fluid_chem', 'solar_thermal', 'resonance_tech', 'high_speed_rail', 'dyson_swarm'],
+    unlockedTechs: ['multi_layer_belt', 'fluid_chem', 'solar_thermal', 'resonance_tech', 'high_speed_belt', 'dyson_swarm'],
     startingStockpile: {
       iron_ingot: 380,
       copper_ingot: 260,
+      gear: 100,
       glass: 200,
       circuit: 160,
       coil: 140,
@@ -625,7 +572,7 @@ export function createChallengeState(
   bestRanks: Record<string, 'S' | 'A' | 'B'> = {}
 ): GameState {
   const def = CHALLENGES.find((c) => c.id === challengeId) ?? CHALLENGES[0];
-  const tiles = makeEmptyTiles(def.radius);
+  const tiles = makeEmptyTiles(def.radius, def.radius);
 
   if (def.id === 'ch_blue_compact') {
     paintOre(tiles, [[1, 0], [2, 0]], 'iron_ore');
@@ -637,7 +584,7 @@ export function createChallengeState(
     paintOre(tiles, [[-1, 0], [-2, 0], [-1, 1]], 'crude_oil');
     paintTerrain(tiles, [[0, -2], [2, -2], [-2, 2], [2, -1]], 'solar');
     paintTerrain(tiles, [[0, 2], [-1, -2]], 'rift');
-  } else if (def.id === 'ch_rail_weave') {
+  } else if (def.id === 'ch_sky_weave') {
     paintOre(tiles, [[-2, 0], [-3, 0]], 'iron_ore');
     paintOre(tiles, [[2, -2], [3, -2]], 'copper_ore');
     paintOre(tiles, [[0, 2], [0, 3]], 'silicon_ore');
@@ -664,25 +611,35 @@ export function createChallengeState(
     radius: def.radius,
     solarMult: def.solarMult,
     windMult: def.windMult,
-    themeColor: def.biome === 'ignis' ? '#2B1612' : def.biome === 'helios' ? '#282210' : '#0E2438',
-    accentColor: def.biome === 'ignis' ? '#F97316' : def.biome === 'helios' ? '#FBBF24' : '#38BDF8',
+    themeColor: def.biome === 'ignis' ? '#FBF5F0' : def.biome === 'helios' ? '#FAF8F0' : '#EEF2F6',
+    accentColor: def.biome === 'ignis' ? '#EA580C' : def.biome === 'helios' ? '#CA8A04' : '#2563EB',
     biome: def.biome,
     unlocked: true,
+    sectors: makeFullUnlockedSector(),
     tiles,
     buildings: { [core.id]: core },
-    rails: [],
+    beltsL0: {},
+    beltsL1: {},
     power: makeEmptyPower(),
     manualExtractCooldown: 0,
   };
 
   const state: GameState = {
-    version: 1,
+    version: 2,
     mode: 'challenge',
     simTime: 0,
     speed: 1,
     activePlanetId: def.id,
     planets: { [def.id]: planet },
     stockpile: { ...def.startingStockpile },
+    safetyThresholds: {},
+    credits: 0,
+    reputation: 100,
+    orders: [],
+    orderHistory: [],
+    nextOrderSeq: 1,
+    orderSpawnTimer: 0,
+    onboardingStep: 5,
     globalMatrices: {
       blue_matrix: 0,
       red_matrix: 0,
@@ -709,7 +666,7 @@ export function createChallengeState(
       completed: false,
       rank: null,
       buildingsUsed: 0,
-      junctionsUsed: 0,
+      beltsUsed: 0,
       currentRatePerMin: 0,
     },
     challengeBestRanks: { ...bestRanks },

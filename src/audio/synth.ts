@@ -101,6 +101,22 @@ class AudioSynth {
   public playClick(): void {
     this.playTone(520, 0.045, 0.03, 'sine', 420);
   }
+
+  public playBuild(): void {
+    this.playPlace();
+  }
+
+  public playTech(): void {
+    this.playTechUnlock();
+  }
+
+  public playMilestone(): void {
+    this.playVictory();
+  }
+
+  public playLaunch(): void {
+    this.playLaunchSail();
+  }
 }
 
 export const synth = new AudioSynth();

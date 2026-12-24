@@ -34,83 +34,29 @@
 
 ---
 
-## ✨ What is HeliosHex?
+## ✨ What is HeliosHex v2.0?
 
-Inspired by **Dyson Sphere Program**, **Mini Motorways**, **Civilization VI**, and **Slipways**, **HeliosHex** strips away tedious belt-weaving and inserter micromanagement—and redirects all the fun into **deliberate spatial placement on compact hexagonal planets**.
+**HeliosHex v2.0** combines the Dyson Sphere industrial loop with a clean **Light-Mode Modern ERP / MES Workbench** (with optional Dark Mode), smooth **2D ↔ 2.5D isometric view switching**, and **multi-layer L0/L1 logistics**:
 
-> Place a miner on an iron vein, snap a smelter right next to it, and items flow automatically.
-> Expand across canyon rifts with non-crossing Mag-Rails, balance resonance heat against cryo cooling, colonize specialized planets, and wrap your central star in a live 3D Dyson Sphere.
+> Snap adjacent machines for zero-belt auto-transfer, or drag-paint hex conveyors and elevate them via **Vertical Lifts** onto **L1 Sky-Belts** that glide directly over lakes and factories.
+> Fulfill **ERP Customer Orders** to earn Credits (`CR`) and unlock 6 specialized outer industrial sectors across a **331-hex Terra**, plan ratios with the built-in **Multi-Level BOM Calculator**, and enclose your star in a live 3D Dyson Sphere.
 
 <div align="center">
-  <img src="./docs/assets/gameplay-preview-v2.png" alt="HeliosHex Live Gameplay" width="92%" />
+  <img src="./docs/assets/gameplay-preview-v3.png" alt="HeliosHex v2.0 Light-Mode 2.5D ERP Gameplay" width="94%" />
   <br />
-  <sub>Real-time Canvas 2D gameplay — Terra starter factory running at 60 FPS with ore/recipe micro-labels, adjacency couplers & live telemetry.</sub>
+  <sub>HeliosHex v2.0 — Light-Mode ERP Workbench, 2.5D hex Terra, elevated L1 sky-belt overpass over water, expandable sector badges, and collapsible sidebars.</sub>
 </div>
 
 ---
 
-## 🧩 Core Mechanics at a Glance
+## 🧩 v2.0 Core Highlights
 
-<div align="center">
-  <img src="./docs/assets/demo-hex-flow-zh.gif" alt="Zero-Belt Adjacency & Mag-Rail Demo" width="720" />
-</div>
-
-<br />
-
-<table>
-  <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/hex-grid.svg" width="44" alt="Hex Grid" /></td>
-    <td>
-      <strong>Zero-Belt Adjacency &amp; Smart Defaults</strong><br />
-      Adjacent buildings transfer matching items automatically—zero conveyors or sorters to micromanage. Production buildings infer sensible default recipes from neighboring ores &amp; outputs on placement.
-    </td>
-  </tr>
-  <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/mag-rail.svg" width="44" alt="Mag-Rail" /></td>
-    <td>
-      <strong>Non-Crossing Mag-Rails &amp; Interchanges</strong><br />
-      Long-distance logistics auto-route via BFS shortest paths around rifts and lakes. Rails <em>cannot cross</em> unless routed through a <strong>Mag-Rail Junction</strong> (supporting up to 3 independent crossing streams).
-    </td>
-  </tr>
-  <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/thermal-beacon.svg" width="44" alt="Thermal & Resonance" /></td>
-    <td>
-      <strong>Competing Spatial Synergies</strong><br />
-      Every hex choice creates real trade-offs: Wind Turbines suffer <code>-25%</code> wake turbulence when stacked; Resonance Beacons grant <code>+50%</code> speed but emit <code>+1</code> heat; buildings overheat (<code>-30%</code>) at heat ≥ 3 unless cooled by Water (<code>-2</code>) or Cryo Radiators (<code>-2</code>, or <code>-3</code> beside water).
-    </td>
-  </tr>
-  <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/dyson-sphere.svg" width="44" alt="Dyson Sphere" /></td>
-    <td>
-      <strong>3 Specialized Planets &amp; Live 3D Dyson Sphere</strong><br />
-      Progress across <strong>Terra</strong> (balanced homeworld), <strong>Ignis Forge</strong> (titanium/silicon powerhouse with zero water), and <strong>Helios Lock</strong> (tidally locked 2.0× solar launchpad). Launch Solar Sails and Carrier Rockets to watch your rotating 3D Dyson Shell enclose the star.
-    </td>
-  </tr>
-  <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/blueprint-puzzle.svg" width="44" alt="Blueprint Challenges" /></td>
-    <td>
-      <strong>4 Compact Blueprint Challenges</strong><br />
-      Test your spatial mastery on isolated 19-hex and 37-hex puzzle worlds (<em>Compact Blue Lab</em>, <em>Thermal Maze</em>, <em>Rail Weave</em>, <em>Mini Dyson Array</em>) with S / A / B efficiency rankings—without touching your Campaign save.
-    </td>
-  </tr>
-</table>
-
-<div align="center">
-  <img src="./docs/assets/synergy-mechanics-zh.gif" alt="Competing Spatial Synergy Rules" width="760" />
-</div>
-
----
-
-## 📦 Content Scale & Features
-
-| Domain | Included in v1.0 |
+| Domain | Included in v2.0 |
 | :--- | :--- |
-| **Industrial Chain** | **28 Items**, **21 Clean-Ratio Recipes**, **5 Color Science Matrices** (Blue / Red / Yellow / Green / White) + Solar Sails & Carrier Rockets |
-| **Structures & Tools** | **18 Unique Buildings** + Mag-Rail Routing Tool + Rift Terraforming + 100% Free Demolish Refund |
-| **Tech Progression** | **8 Core Technologies** (unlocking planets, logistics towers, Dyson Swarm/Shell & Singularity Victory) + **3 Infinite Repeatable Upgrades** |
-| **Telemetry Overlays** | **4 Map Overlays**: Standard, Power Grid Coverage, Thermal Heat Map, and Bottleneck Highlighter |
-| **Quality of Life** | Live hover-ghost synergy previews (`+50%`, `-25%`, `Overheat`), 1-click Starter Demo Layout, 60s Production/Consumption Rate Table, Local Autosave + JSON Backup, and up to **4-Hour Offline Simulation** |
-| **Audio & Feel** | Procedural **WebAudio Pentatonic Synth** (building chimes, launches, tech chords) with instant mute toggle |
+| **2D ↔ 2.5D & Multi-Layer Belts** | Smooth animated **2D top-down ↔ 2.5D isometric** toggle (`V`), drag-to-paint **L0 Ground** & **L1 Sky-Belts** (`B`, `Q/E`), **Vertical Lifts**, **Splitters/Mergers**, and **in-place Mk.I → Mk.III upgrades (`U`)** |
+| **Light-Mode ERP / MES UI** | Clean porcelain Light Mode (with Dark toggle), **100% collapsible drawers & build dock (`Tab`)**, **ERP Customer Orders** (business-strategy pace + emergency airlift), **WMS Safety Stock**, and **Recursive BOM Recipe Tree** |
+| **Expanded 331-Hex Terra & 27 Buildings** | Radius-10 Terra (61-hex starter core + **6 purchasable specialized outer sectors**) and **27 buildings** (Flex Cell, QC Station, Maint Bay, Geothermal, Battery Bank, Substation, Dispatch Dock, and more) |
+| **Seamless Storage (Plan A + B + C/D)** | **Plan A**: silent debounced **IndexedDB** + 3 manual slots + pre-import rollback snapshots + multi-tab write-lease guard + Gzip Save Codes; **Plan B**: optional **GitHub Gist private cloud sync**; **Plans C/D**: reserved `StorageProvider` adapters |
 
 ---
 

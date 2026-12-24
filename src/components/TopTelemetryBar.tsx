@@ -1,211 +1,190 @@
-import {
-  BarChart3,
-  CircleHelp,
-  Cpu,
-  Hexagon,
-  Orbit,
-  Pause,
-  Play,
-  RotateCcw,
-  Save,
-  Trophy,
-  Volume2,
-  VolumeX,
-  Zap,
-} from 'lucide-react';
-import { TECHS, getInfiniteTechCost } from '../sim/catalog';
-import { CHALLENGES } from '../sim/planets';
-import type { MatrixId } from '../sim/types';
+import React from 'react';
+import { TECHS } from '../sim/catalog';
 import { useGameStore } from '../store/useGameStore';
 
-export function TopTelemetryBar() {
+export const TopTelemetryBar: React.FC = () => {
+  useGameStore((s) => s.tickVersion);
   const game = useGameStore((s) => s.game);
+  const viewMode = useGameStore((s) => s.viewMode);
+  const activeLayer = useGameStore((s) => s.activeLayer);
+  const themeMode = useGameStore((s) => s.themeMode);
+  const saveStatus = useGameStore((s) => s.saveStatus);
   const muted = useGameStore((s) => s.muted);
-  const setSpeed = useGameStore((s) => s.setSpeed);
-  const setActiveModal = useGameStore((s) => s.setActiveModal);
+
   const changePlanet = useGameStore((s) => s.changePlanet);
+  const setViewMode = useGameStore((s) => s.setViewMode);
+  const setActiveLayer = useGameStore((s) => s.setActiveLayer);
+  const toggleThemeMode = useGameStore((s) => s.toggleThemeMode);
   const toggleMute = useGameStore((s) => s.toggleMute);
-  const exitChallengeToCampaign = useGameStore((s) => s.exitChallengeToCampaign);
-  const restartCurrentChallenge = useGameStore((s) => s.restartCurrentChallenge);
+  const setSpeed = useGameStore((s) => s.setSpeed);
+  const toggleDrawer = useGameStore((s) => s.toggleDrawer);
+  const setActiveModal = useGameStore((s) => s.setActiveModal);
 
   const planet = game.planets[game.activePlanetId];
-  const powerRatio = planet?.power.ratio ?? 1;
-  const powerColor =
-    powerRatio >= 0.99 ? '#2DD4BF' : powerRatio >= 0.65 ? '#F59E0B' : '#F87171';
+  const power = planet?.power;
+  const lowPower = power && power.demandMW > 0 && power.ratio < 0.99;
+  const activeOrders = game.orders.filter((o) => o.status === 'active').length;
+  const urgentRush = game.orders.find(
+    (o) => o.status === 'active' && o.timeRemainingSec !== null && o.timeRemainingSec < 60
+  );
 
-  // Active tech progress bar
-  let techText = '选择科研';
-  let techPct = 0;
-  if (game.activeTechId) {
-    const def = TECHS[game.activeTechId];
-    techText = def.name;
-    const cost = def.infinite
-      ? getInfiniteTechCost(
-          game.activeTechId as 'inf_mining' | 'inf_speed' | 'inf_dyson',
-          game.infiniteLevels[game.activeTechId as 'inf_mining' | 'inf_speed' | 'inf_dyson'] ?? 0
-        )
-      : def.cost;
-    let totalReq = 0;
-    let totalDone = 0;
-    for (const [k, req] of Object.entries(cost)) {
-      if (!req) continue;
-      totalReq += req;
-      totalDone += Math.min(req, game.techProgress[k as MatrixId] ?? 0);
-    }
-    techPct = totalReq > 0 ? Math.min(100, (totalDone / totalReq) * 100) : 0;
-  }
+  const activeTech = game.activeTechId ? TECHS[game.activeTechId] : null;
+  const planetsList = Object.values(game.planets);
 
-  const chDef =
-    game.mode === 'challenge' && game.challenge
-      ? CHALLENGES.find((c) => c.id === game.challenge!.challengeId)
-      : null;
+  const saveLabel =
+    saveStatus === 'saving'
+      ? '同步中'
+      : saveStatus === 'conflict'
+        ? '多标签锁定'
+        : saveStatus === 'error'
+          ? '存储异常'
+          : '已无感保存';
 
   return (
-    <header className="top-bar hud-panel">
-      <div className="top-group">
+    <header className="erp-topbar">
+      {/* Left: Brand + Planet + 2D/2.5D + L0/L1 */}
+      <div className="topbar-group">
         <div className="brand-mark">
-          <div className="brand-hex">
-            <Hexagon size={14} />
+          <div className="brand-logo-hex">H</div>
+          <div>
+            <div className="brand-title">星环智造 ERP</div>
+            <div className="brand-sub">HeliosHex v2.0</div>
           </div>
-          <h1>星环工业</h1>
-          <span className="brand-sub mono">HeliosHex</span>
         </div>
 
         {game.mode === 'campaign' ? (
-          <nav className="planet-tabs" aria-label="星球切换">
-            {Object.values(game.planets).map((p) => (
+          <div className="seg-group" title="切换星系行星">
+            {planetsList.map((p) => (
               <button
                 key={p.id}
-                id={`planet-tab-${p.id}`}
-                className={`pill-btn ${game.activePlanetId === p.id ? 'active' : ''}`}
+                className={`seg-btn ${p.id === game.activePlanetId ? 'active' : ''}`}
                 disabled={!p.unlocked}
-                title={p.unlocked ? `${p.name} · ${p.subtitle} · 光照 ×${p.solarMult.toFixed(1)}` : '完成对应科技解锁航线'}
                 onClick={() => changePlanet(p.id)}
               >
-                <span
-                  className="dot"
-                  style={{
-                    backgroundColor: p.unlocked ? p.accentColor : '#475569',
-                    opacity: game.activePlanetId === p.id ? 1 : 0.65,
-                  }}
-                />
-                <span>{p.name}</span>
+                {p.name.split(' ')[0]}
+                {!p.unlocked ? ' 🔒' : ''}
               </button>
             ))}
-          </nav>
+          </div>
         ) : (
-          <div className="top-group">
-            <span className="status-tag amber">挑战 · {chDef?.name}</span>
-            <button id="btn-restart-challenge" className="pill-btn" onClick={restartCurrentChallenge}>
-              <RotateCcw size={13} />
-              <span>重置</span>
-            </button>
-            <button id="btn-exit-challenge" className="pill-btn" onClick={exitChallengeToCampaign}>
-              返回主线
-            </button>
-          </div>
+          <span className="badge badge-blue">挑战模式</span>
         )}
-      </div>
 
-      <div className="top-group">
-        {/* Power Gauge */}
-        <div className="telemetry-power" title="当前星球发电 / 负荷 (MW)">
-          <Zap size={13} style={{ color: powerColor }} />
-          <div className="power-bar-track">
-            <div
-              className="power-bar-fill"
-              style={{
-                width: `${Math.max(4, Math.min(100, powerRatio * 100))}%`,
-                backgroundColor: powerColor,
-              }}
-            />
-          </div>
-          <span className="mono" style={{ fontSize: 11, color: powerColor }}>
-            {planet ? `${planet.power.generationMW.toFixed(0)}/${planet.power.demandMW.toFixed(0)} MW` : '--'}
-          </span>
+        <div className="seg-group" title="切换 2D 平面蓝图 / 2.5D 立体俯瞰 (V)">
+          <button
+            className={`seg-btn ${viewMode === '2d' ? 'active' : ''}`}
+            onClick={() => setViewMode('2d')}
+          >
+            2D
+          </button>
+          <button
+            className={`seg-btn ${viewMode === '2.5d' ? 'active' : ''}`}
+            onClick={() => setViewMode('2.5d')}
+          >
+            2.5D
+          </button>
         </div>
 
-        {/* Dyson Quick Trigger */}
-        {game.mode === 'campaign' && (
+        <div className="seg-group" title="切换物流建筑层 (Q / E)">
           <button
-            id="btn-open-dyson"
-            className="pill-btn amber active"
-            onClick={() => setActiveModal('dyson')}
-            title="打开戴森球轨道视图"
+            className={`seg-btn ${activeLayer === 0 ? 'active' : ''}`}
+            onClick={() => setActiveLayer(0)}
           >
-            <Orbit size={13} />
-            <span className="mono">{game.dyson.totalPowerMW.toFixed(1)} MW</span>
+            L0 地面
           </button>
-        )}
-
-        {/* Active Tech Button */}
-        {game.mode === 'campaign' && (
           <button
-            id="btn-open-tech"
-            className="tech-pill"
-            onClick={() => setActiveModal('tech')}
-            title="打开科技树 (T)"
+            className={`seg-btn layer1 ${activeLayer === 1 ? 'active' : ''}`}
+            onClick={() => setActiveLayer(1)}
           >
-            <Cpu size={13} style={{ color: '#38BDF8' }} />
-            <span>{techText}</span>
-            {game.activeTechId && (
-              <span className="mono" style={{ fontSize: 11, color: '#7DD3FC' }}>
-                {techPct.toFixed(0)}%
-              </span>
-            )}
+            L1 高架
           </button>
-        )}
+        </div>
       </div>
 
-      <div className="top-group">
-        <button id="btn-open-stats" className="icon-btn" title="产线速率统计" onClick={() => setActiveModal('stats')}>
-          <BarChart3 size={16} />
-        </button>
-        <button id="btn-open-challenges" className="icon-btn" title="极限蓝图挑战" onClick={() => setActiveModal('challenges')}>
-          <Trophy size={16} />
-        </button>
-        <button id="btn-open-save" className="icon-btn" title="存档管理" onClick={() => setActiveModal('save')}>
-          <Save size={16} />
-        </button>
-        <button id="btn-open-help" className="icon-btn" title="玩法规则与快捷键" onClick={() => setActiveModal('help')}>
-          <CircleHelp size={16} />
-        </button>
-        <button id="btn-toggle-mute" className="icon-btn" title="切换音效" onClick={toggleMute}>
-          {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+      {/* Center: Unique ERP / Grid / Dyson / Tech Telemetry */}
+      <div className="topbar-group">
+        <button
+          className={`kpi-chip ${urgentRush ? 'warn' : ''}`}
+          onClick={() => toggleDrawer('orders')}
+          title="打开 ERP 订单与扇区扩地"
+        >
+          <span className="kpi-label">信用</span>
+          <span className="kpi-val mono">{Math.floor(game.credits)} CR</span>
+          <span className="badge badge-blue">{activeOrders} 单</span>
         </button>
 
-        <div className="speed-group" role="group" aria-label="仿真倍速">
+        {power && (
           <button
-            id="btn-speed-0"
-            className={`speed-btn ${game.speed === 0 ? 'active' : ''}`}
-            onClick={() => setSpeed(0)}
-            title="暂停 (Space)"
+            className={`kpi-chip ${lowPower ? 'alert' : ''}`}
+            onClick={() => toggleDrawer('wms')}
+            title="当前星球电网供需"
           >
-            <Pause size={12} />
+            <span className="kpi-label">电网</span>
+            <span className="kpi-val mono">
+              {Math.round(power.generationMW)}/{Math.round(power.demandMW)} MW
+            </span>
           </button>
-          <button
-            id="btn-speed-1"
-            className={`speed-btn ${game.speed === 1 ? 'active' : ''}`}
-            onClick={() => setSpeed(1)}
-          >
-            1×
-          </button>
-          <button
-            id="btn-speed-2"
-            className={`speed-btn ${game.speed === 2 ? 'active' : ''}`}
-            onClick={() => setSpeed(2)}
-          >
-            2×
-          </button>
-          <button
-            id="btn-speed-4"
-            className={`speed-btn ${game.speed === 4 ? 'active' : ''}`}
-            onClick={() => setSpeed(4)}
-          >
-            <Play size={10} style={{ display: 'inline', marginRight: 1 }} />4×
-          </button>
+        )}
+
+        <button
+          className="kpi-chip"
+          onClick={() => setActiveModal('dyson')}
+          title="打开戴森球轨道遥测与发射总览"
+        >
+          <span className="kpi-label">戴森</span>
+          <span className="kpi-val mono">{Math.round(game.dyson.totalPowerMW)} MW</span>
+          <span className="kpi-label mono">{Math.round(game.dyson.shellProgress * 100)}%</span>
+        </button>
+
+        <button
+          className="kpi-chip"
+          onClick={() => setActiveModal('tech')}
+          title="打开科技研发树"
+        >
+          <span className="kpi-label">科研</span>
+          <span className="kpi-val">{activeTech ? activeTech.name : '待选择'}</span>
+        </button>
+      </div>
+
+      {/* Right: Seamless Save Dot + Theme + Mute + Sim Speed */}
+      <div className="topbar-group">
+        <button
+          className="save-pill"
+          onClick={() => toggleDrawer('storage')}
+          title="无感存储状态与 GitHub Gist 云同步"
+        >
+          <span className={`save-dot ${saveStatus}`} />
+          <span>{saveLabel}</span>
+        </button>
+
+        <button
+          className="icon-btn"
+          onClick={toggleThemeMode}
+          title={themeMode === 'light' ? '切换深色主题' : '切换浅色 ERP 主题'}
+        >
+          {themeMode === 'light' ? '深色' : '浅色'}
+        </button>
+
+        <button
+          className="icon-btn"
+          onClick={toggleMute}
+          title={muted ? '开启音效' : '静音'}
+        >
+          {muted ? '静音' : '音效'}
+        </button>
+
+        <div className="seg-group" title="仿真倍速 (Space 暂停)">
+          {([0, 1, 2, 4] as const).map((sp) => (
+            <button
+              key={sp}
+              className={`seg-btn mono ${game.speed === sp ? 'active' : ''}`}
+              onClick={() => setSpeed(sp)}
+            >
+              {sp === 0 ? 'Ⅱ' : `${sp}×`}
+            </button>
+          ))}
         </div>
       </div>
     </header>
   );
-}
+};

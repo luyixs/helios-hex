@@ -1,4 +1,5 @@
 import {
+  BELT_SPEED_BY_TIER,
   FUEL_ITEMS,
   ITEMS,
   MATRIX_IDS,
@@ -11,13 +12,16 @@ import {
   getRecipeOutputs,
 } from './catalog';
 import { recomputePlanetFields } from './fields';
-import { neighborKeys } from './hex';
+import { neighborInDir, neighborKeys } from './hex';
+import { routeItemFromDispatchDock, stepOrders } from './orders';
 import { CHALLENGES } from './planets';
 import type {
+  BeltNode,
   BuildingInstance,
   GameState,
   ItemCounts,
   ItemId,
+  LayerId,
   MatrixId,
   OfflineReport,
   PlanetState,
@@ -25,8 +29,9 @@ import type {
   VisualEvent,
 } from './types';
 
-const INPUT_CAP = 12;
-const OUTPUT_CAP = 12;
+const INPUT_CAP = 14;
+const OUTPUT_CAP = 14;
+const BELT_CAP = 6;
 const FUEL_CAP = 8;
 const RATE_WINDOW_SEC = 60;
 const BUCKET_DURATION_SEC = 1.0;
@@ -34,6 +39,14 @@ const BUCKET_DURATION_SEC = 1.0;
 function addCount(map: ItemCounts, item: ItemId, qty: number): void {
   if (qty <= 0) return;
   map[item] = (map[item] ?? 0) + qty;
+}
+
+function totalItems(map: ItemCounts): number {
+  let sum = 0;
+  for (const v of Object.values(map)) {
+    if (v && v > 0) sum += v;
+  }
+  return sum;
 }
 
 function recordProduced(state: GameState, item: ItemId, qty: number): void {
@@ -51,16 +64,17 @@ function isProductionBuilding(b: BuildingInstance): boolean {
   return (
     b.type === 'smelter' ||
     b.type === 'assembler' ||
+    b.type === 'flex_cell' ||
     b.type === 'chem_plant' ||
     b.type === 'lab'
   );
 }
 
 function buildingWantsItem(b: BuildingInstance, item: ItemId): number {
-  if (b.type === 'core') return 99;
-  if (b.type === 'depot') {
-    const cur = b.outputBuffer[item] ?? 0;
-    return Math.max(0, OUTPUT_CAP - cur);
+  if (b.type === 'core' || b.type === 'dispatch_dock') return 99;
+  if (b.type === 'depot' || b.type === 'vertical_lift' || b.type === 'splitter' || b.type === 'merger') {
+    const cap = b.type === 'depot' ? 24 : OUTPUT_CAP;
+    return Math.max(0, cap - totalItems(b.outputBuffer));
   }
   if (b.type === 'thermal_gen') {
     if (!FUEL_ITEMS.includes(item)) return 0;
@@ -100,12 +114,22 @@ function receiveItem(state: GameState, target: BuildingInstance, item: ItemId, q
     addCount(state.stockpile, item, qty);
     return qty;
   }
+  if (target.type === 'dispatch_dock') {
+    routeItemFromDispatchDock(state, item, qty);
+    return qty;
+  }
   if (target.type === 'depot') {
     if (target.uploadToStockpile) {
       addCount(state.stockpile, item, qty);
       return qty;
     }
-    const space = Math.max(0, OUTPUT_CAP - (target.outputBuffer[item] ?? 0));
+    const space = Math.max(0, 24 - totalItems(target.outputBuffer));
+    const moved = Math.min(space, qty);
+    addCount(target.outputBuffer, item, moved);
+    return moved;
+  }
+  if (target.type === 'vertical_lift' || target.type === 'splitter' || target.type === 'merger') {
+    const space = Math.max(0, OUTPUT_CAP - totalItems(target.outputBuffer));
     const moved = Math.min(space, qty);
     addCount(target.outputBuffer, item, moved);
     return moved;
@@ -182,28 +206,30 @@ function recomputeDysonPower(state: GameState): void {
   state.dyson.totalPowerMW = state.dyson.sailPowerMW + state.dyson.shellPowerMW;
 }
 
-function updatePlanetPowerAndFuel(
-  state: GameState,
-  planet: PlanetState,
-  dt: number
-): void {
+function updatePlanetPowerAndFuel(state: GameState, planet: PlanetState, dt: number): void {
   let renewableMW = 0;
   let thermalMW = 0;
   let demandMW = 0;
   let coverageCount = 0;
+  let batteryCap = 0;
   const buildings = Object.values(planet.buildings);
 
-  // First pass: demand + renewables + thermal fuel burn
   for (const b of buildings) {
     if (b.modifiers.powered) coverageCount++;
 
-    if (b.type === 'core' || b.type === 'wind_turbine' || b.type === 'solar_panel') {
+    if (
+      b.type === 'core' ||
+      b.type === 'wind_turbine' ||
+      b.type === 'solar_panel' ||
+      b.type === 'geothermal_gen'
+    ) {
       if (b.modifiers.powered) {
         renewableMW += b.modifiers.powerSupplyMW;
       }
+    } else if (b.type === 'battery_bank') {
+      if (b.modifiers.powered) batteryCap += 120;
     } else if (b.type === 'thermal_gen') {
       if (b.fuelEnergyLeft <= 0) {
-        // Load highest-energy fuel available in fuelBuffer
         for (let i = FUEL_ITEMS.length - 1; i >= 0; i--) {
           const fi = FUEL_ITEMS[i];
           if ((b.fuelBuffer[fi] ?? 0) >= 1) {
@@ -235,11 +261,8 @@ function updatePlanetPowerAndFuel(
     }
   }
 
-  // Dyson Ray Receiver power draw (shared from Dyson pool)
   let dysonDrawMW = 0;
-  const receivers = buildings.filter(
-    (b) => b.type === 'ray_receiver' && b.modifiers.powered
-  );
+  const receivers = buildings.filter((b) => b.type === 'ray_receiver' && b.modifiers.powered);
   for (const r of receivers) {
     if (r.rayMode === 'power') {
       const cap =
@@ -251,12 +274,10 @@ function updatePlanetPowerAndFuel(
       dysonDrawMW += draw;
       r.status = draw > 0.1 ? 'active' : 'starved';
     } else {
-      // Photon mode draws 30 MW from Dyson sphere
       const canDraw = state.dyson.availablePowerMW >= 30;
       if (canDraw) {
         state.dyson.availablePowerMW -= 30;
         state.dyson.drawnPowerMW += 30;
-        dysonDrawMW += 0;
         if ((r.outputBuffer.antimatter ?? 0) < OUTPUT_CAP) {
           r.progress += (dt / 3.0) * r.modifiers.speedMult;
           if (r.progress >= 1) {
@@ -274,7 +295,22 @@ function updatePlanetPowerAndFuel(
     }
   }
 
-  const generationMW = renewableMW + thermalMW + dysonDrawMW;
+  let generationMW = renewableMW + thermalMW + dysonDrawMW;
+  let stored = Math.min(batteryCap, planet.power.batteryStoredMJ ?? 0);
+
+  // Charge or discharge Battery Banks to absorb power peaks!
+  if (batteryCap > 0) {
+    const netMW = generationMW - demandMW;
+    if (netMW > 0) {
+      stored = Math.min(batteryCap, stored + netMW * dt * 0.5);
+    } else if (netMW < 0 && stored > 0) {
+      const neededMJ = -netMW * dt;
+      const discharge = Math.min(stored, neededMJ);
+      stored -= discharge;
+      generationMW += discharge / Math.max(dt, 0.01);
+    }
+  }
+
   const ratio = demandMW <= 0.001 ? 1 : Math.min(1, generationMW / demandMW);
 
   planet.power = {
@@ -284,9 +320,166 @@ function updatePlanetPowerAndFuel(
     renewableMW,
     thermalMW,
     dysonDrawMW,
+    batteryStoredMJ: stored,
+    batteryCapacityMJ: batteryCap,
     coverageCount,
     totalBuildings: buildings.length,
   };
+}
+
+function getBuildingOnLayer(planet: PlanetState, hexKey: string, layer: LayerId): BuildingInstance | null {
+  const tile = planet.tiles[hexKey];
+  if (!tile) return null;
+  if (layer === 0) {
+    return tile.buildingId ? planet.buildings[tile.buildingId] ?? null : null;
+  }
+  // L1 can interact with upperBuildingId OR a vertical_lift spanning L0<->L1!
+  if (tile.upperBuildingId) {
+    return planet.buildings[tile.upperBuildingId] ?? null;
+  }
+  if (tile.buildingId) {
+    const b = planet.buildings[tile.buildingId];
+    if (b && b.type === 'vertical_lift') return b;
+  }
+  return null;
+}
+
+function stepBeltLayer(
+  state: GameState,
+  planet: PlanetState,
+  layer: LayerId,
+  dt: number,
+  onVisualEvent?: (e: VisualEvent) => void
+): void {
+  const belts = layer === 0 ? planet.beltsL0 : planet.beltsL1;
+  const speedTechMult =
+    (state.unlockedTechs.includes('high_speed_belt') ? 1.35 : 1) *
+    (layer === 1 && state.unlockedTechs.includes('multi_layer_belt') ? 1.2 : 1);
+
+  // Pass 1: Pull from adjacent source buildings onto belts that aren't fed by an upstream belt
+  for (const belt of Object.values(belts)) {
+    const curLoad = totalItems(belt.buffer);
+    if (curLoad >= BELT_CAP) continue;
+
+    // Look at all 6 neighbors (preferring opposite of belt.dir first)
+    const backDir = (belt.dir + 3) % 6;
+    const dirsToCheck = [backDir, 0, 1, 2, 3, 4, 5];
+    const seen = new Set<number>();
+
+    for (const d of dirsToCheck) {
+      if (seen.has(d) || d === belt.dir) continue;
+      seen.add(d);
+      const nk = neighborInDir(belt.hexKey, d);
+      const nb = getBuildingOnLayer(planet, nk, layer);
+      if (!nb) continue;
+      if (nb.type === 'core' || nb.type === 'dispatch_dock' || nb.type === 'thermal_gen') continue;
+      if (nb.type === 'vertical_lift') {
+        // Only output onto L1 if liftDirection === 'up', or onto L0 if liftDirection === 'down'
+        if (layer === 1 && nb.liftDirection !== 'up') continue;
+        if (layer === 0 && nb.liftDirection !== 'down') continue;
+      }
+      if (nb.type === 'splitter' && nb.filterItem && d !== (nb.rotation + 3) % 6) {
+        // Splitter sends filtered item preferentially along nb.rotation
+      }
+
+      const avail = getSourceAvailableItems(nb);
+      for (const entry of avail) {
+        if (belt.filter && entry.item !== belt.filter) continue;
+        const space = BELT_CAP - totalItems(belt.buffer);
+        if (space <= 0) break;
+        const take = Math.min(entry.qty, space, 2);
+        if (take > 0) {
+          takeFromSource(nb, entry.item, take, entry.source);
+          addCount(belt.buffer, entry.item, take);
+          belt.lastItem = entry.item;
+          onVisualEvent?.({
+            kind: 'flow',
+            planetId: planet.id,
+            fromHex: nk,
+            toHex: belt.hexKey,
+            layer,
+            item: entry.item,
+          });
+          break;
+        }
+      }
+      if (totalItems(belt.buffer) >= BELT_CAP) break;
+    }
+  }
+
+  // Pass 2: Advance items forward along each belt in belt.dir -> next belt OR target building!
+  for (const belt of Object.values(belts)) {
+    const rate = BELT_SPEED_BY_TIER[belt.tier] * speedTechMult;
+    belt.transferAccum = Math.min(4, belt.transferAccum + rate * dt);
+    const maxMove = Math.floor(belt.transferAccum);
+    if (maxMove < 1) continue;
+
+    const nextKey = neighborInDir(belt.hexKey, belt.dir);
+    const nextBelt: BeltNode | undefined = belts[nextKey];
+    const nextBld = getBuildingOnLayer(planet, nextKey, layer);
+
+    let movedAny = 0;
+    for (const [k, v] of Object.entries(belt.buffer)) {
+      if (!v || v < 1 || movedAny >= maxMove) continue;
+      const item = k as ItemId;
+      const qtyAvail = Math.floor(v);
+
+      if (nextBelt) {
+        const space = BELT_CAP - totalItems(nextBelt.buffer);
+        if (space > 0 && (!nextBelt.filter || nextBelt.filter === item)) {
+          const send = Math.min(qtyAvail, space, maxMove - movedAny);
+          belt.buffer[item] = v - send;
+          addCount(nextBelt.buffer, item, send);
+          nextBelt.lastItem = item;
+          movedAny += send;
+          onVisualEvent?.({
+            kind: 'flow',
+            planetId: planet.id,
+            fromHex: belt.hexKey,
+            toHex: nextKey,
+            layer,
+            item,
+          });
+        }
+      } else if (nextBld) {
+        // Check vertical_lift input layer match
+        if (nextBld.type === 'vertical_lift') {
+          if (layer === 0 && nextBld.liftDirection !== 'up') continue;
+          if (layer === 1 && nextBld.liftDirection !== 'down') continue;
+        }
+        const wants = buildingWantsItem(nextBld, item);
+        if (wants > 0) {
+          const send = Math.min(qtyAvail, wants, maxMove - movedAny);
+          const moved = receiveItem(state, nextBld, item, send);
+          if (moved > 0) {
+            belt.buffer[item] = v - moved;
+            movedAny += moved;
+            onVisualEvent?.({
+              kind: 'flow',
+              planetId: planet.id,
+              fromHex: belt.hexKey,
+              toHex: nextKey,
+              layer,
+              item,
+            });
+            if (nextBld.type === 'vertical_lift') {
+              onVisualEvent?.({
+                kind: 'lift',
+                planetId: planet.id,
+                hexKey: nextKey,
+                direction: nextBld.liftDirection,
+                item,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    if (movedAny > 0) {
+      belt.transferAccum -= movedAny;
+    }
+  }
 }
 
 function stepLogisticsAndFlow(
@@ -295,8 +488,6 @@ function stepLogisticsAndFlow(
   dt: number,
   onVisualEvent?: (e: VisualEvent) => void
 ): void {
-  const railSpeed = state.unlockedTechs.includes('high_speed_rail') ? 8.0 : 3.0;
-  const adjRate = 6.0 * dt;
   const buildings = Object.values(planet.buildings);
 
   // 1. Auto-upload surplus for Depots toggled ON
@@ -313,15 +504,22 @@ function stepLogisticsAndFlow(
     }
   }
 
-  // 2. Adjacency auto-flow (6 neighboring hexes, zero belts needed!)
-  const adjBudget = Math.max(1, Math.floor(Math.max(1, adjRate * 1.5)));
+  // 2. Step L0 Ground Belts & L1 Sky-Belts!
+  stepBeltLayer(state, planet, 0, dt, onVisualEvent);
+  stepBeltLayer(state, planet, 1, dt, onVisualEvent);
+
+  // 3. Zero-Belt Adjacency Auto-Flow between directly touching buildings on L0
+  const adjBudget = Math.max(1, Math.floor(Math.max(1, 6.0 * dt * 1.5)));
   for (const src of buildings) {
-    if (src.type === 'core' || src.type === 'thermal_gen') continue;
+    if (src.layer !== 0) continue;
+    if (src.type === 'core' || src.type === 'dispatch_dock' || src.type === 'thermal_gen') continue;
     const avail = getSourceAvailableItems(src);
     if (avail.length === 0) continue;
 
+    // Vertical lifts pointing UP don't dump back into L0 neighbors
+    if (src.type === 'vertical_lift' && src.liftDirection === 'up') continue;
+
     const nKeys = neighborKeys(src.hexKey);
-    // Prefer specific consumers over core/depot sinks so items actually feed machines first!
     const targets: BuildingInstance[] = [];
     const sinks: BuildingInstance[] = [];
     for (const nk of nKeys) {
@@ -329,7 +527,7 @@ function stepLogisticsAndFlow(
       if (!nt?.buildingId) continue;
       const nb = planet.buildings[nt.buildingId];
       if (!nb) continue;
-      if (nb.type === 'core' || nb.type === 'depot') {
+      if (nb.type === 'core' || nb.type === 'depot' || nb.type === 'dispatch_dock') {
         sinks.push(nb);
       } else {
         targets.push(nb);
@@ -340,9 +538,8 @@ function stepLogisticsAndFlow(
       let remaining = entry.qty;
       for (const tgt of [...targets, ...sinks]) {
         if (remaining <= 0) break;
-        // Avoid pushing Depot -> Core if Depot already uploads, or Depot <-> Depot oscillation
         if (src.type === 'depot' && (tgt.type === 'core' || tgt.type === 'depot')) continue;
-        // Avoid pushing Matrix back into a Lab unless it's crafting white_matrix
+        if (tgt.type === 'vertical_lift' && tgt.liftDirection === 'down') continue;
         if (
           tgt.type === 'lab' &&
           tgt.recipeId !== 'white_matrix' &&
@@ -362,56 +559,11 @@ function stepLogisticsAndFlow(
             planetId: planet.id,
             fromHex: src.hexKey,
             toHex: tgt.hexKey,
+            layer: 0,
             item: entry.item,
           });
         }
       }
-    }
-  }
-
-  // 3. Mag-Rail guided transfer
-  for (const rail of planet.rails) {
-    const src = planet.buildings[rail.fromBuildingId];
-    const tgt = planet.buildings[rail.toBuildingId];
-    if (!src || !tgt) {
-      rail.activeFlow = 0;
-      continue;
-    }
-
-    rail.transferAccum += railSpeed * dt;
-    const maxMove = Math.floor(rail.transferAccum);
-    rail.activeFlow = rail.activeFlow * 0.85;
-    if (maxMove < 1) continue;
-
-    let movedAny = 0;
-    const avail = getSourceAvailableItems(src);
-    for (const entry of avail) {
-      if (rail.itemFilter && entry.item !== rail.itemFilter) continue;
-      if (movedAny >= maxMove) break;
-      const wants = buildingWantsItem(tgt, entry.item);
-      if (wants <= 0) continue;
-      const qty = Math.min(entry.qty, wants, maxMove - movedAny);
-      const moved = receiveItem(state, tgt, entry.item, qty);
-      if (moved > 0) {
-        takeFromSource(src, entry.item, moved, entry.source);
-        movedAny += moved;
-        rail.totalMoved += moved;
-        rail.activeFlow += moved / Math.max(dt, 0.05) * 0.15;
-        onVisualEvent?.({
-          kind: 'flow',
-          planetId: planet.id,
-          fromHex: rail.fromHex,
-          toHex: rail.toHex,
-          item: entry.item,
-          railId: rail.id,
-          path: rail.path,
-        });
-      }
-    }
-    if (movedAny > 0) {
-      rail.transferAccum -= movedAny;
-    } else {
-      rail.transferAccum = Math.min(rail.transferAccum, 1);
     }
   }
 }
@@ -424,7 +576,6 @@ function stepPlanetaryAndInterstellarTowers(
   const localMoveBudget = Math.max(1, Math.floor(8 * dt + 0.5));
   const interMoveBudget = Math.max(1, Math.floor(10 * dt + 0.5));
 
-  // Local planet transfers
   for (const planet of Object.values(state.planets)) {
     const towers = Object.values(planet.buildings).filter(
       (b) => b.type === 'logistics_tower' && b.modifiers.powered
@@ -457,7 +608,6 @@ function stepPlanetaryAndInterstellarTowers(
     }
   }
 
-  // Interstellar transfers across all planets
   const allTowers: Array<{ planet: PlanetState; tower: BuildingInstance }> = [];
   for (const planet of Object.values(state.planets)) {
     for (const b of Object.values(planet.buildings)) {
@@ -506,23 +656,33 @@ function stepBuildingsProduction(
   const powerFactor = planet.power.ratio;
 
   for (const b of Object.values(planet.buildings)) {
-    if (b.type === 'core' || b.type === 'power_pylon' || b.type === 'junction' || b.type === 'depot' || b.type === 'beacon' || b.type === 'radiator' || b.type === 'logistics_tower') {
-      b.status = b.modifiers.powered ? 'active' : 'no_power';
-      continue;
-    }
-    if (b.type === 'wind_turbine' || b.type === 'solar_panel') {
+    if (
+      b.type === 'core' ||
+      b.type === 'power_pylon' ||
+      b.type === 'substation' ||
+      b.type === 'battery_bank' ||
+      b.type === 'vertical_lift' ||
+      b.type === 'splitter' ||
+      b.type === 'merger' ||
+      b.type === 'depot' ||
+      b.type === 'dispatch_dock' ||
+      b.type === 'beacon' ||
+      b.type === 'radiator' ||
+      b.type === 'qc_station' ||
+      b.type === 'maint_bay' ||
+      b.type === 'logistics_tower' ||
+      b.type === 'wind_turbine' ||
+      b.type === 'solar_panel' ||
+      b.type === 'geothermal_gen'
+    ) {
       b.status = b.modifiers.powered ? 'active' : 'no_power';
       continue;
     }
     if (b.type === 'thermal_gen' || b.type === 'ray_receiver') {
-      continue; // handled in power pass
-    }
-
-    if (!b.modifiers.powered) {
-      b.status = 'no_power';
       continue;
     }
-    if (powerFactor <= 0.01) {
+
+    if (!b.modifiers.powered || powerFactor <= 0.01) {
       b.status = 'no_power';
       continue;
     }
@@ -566,11 +726,7 @@ function stepBuildingsProduction(
         state.dyson.sailsInOrbit += 1;
         recordConsumed(state, 'solar_sail', 1);
         b.launchCooldown = 1;
-        onVisualEvent?.({
-          kind: 'launch_sail',
-          planetId: planet.id,
-          fromHex: b.hexKey,
-        });
+        onVisualEvent?.({ kind: 'launch_sail', planetId: planet.id, fromHex: b.hexKey });
       }
       b.status = powerFactor < 0.99 ? 'low_power' : 'active';
       continue;
@@ -588,11 +744,7 @@ function stepBuildingsProduction(
         state.dyson.rocketsLaunched += 1;
         recordConsumed(state, 'carrier_rocket', 1);
         b.launchCooldown = 1;
-        onVisualEvent?.({
-          kind: 'launch_rocket',
-          planetId: planet.id,
-          fromHex: b.hexKey,
-        });
+        onVisualEvent?.({ kind: 'launch_rocket', planetId: planet.id, fromHex: b.hexKey });
       }
       b.status = b.modifiers.overheated
         ? 'overheated'
@@ -611,7 +763,6 @@ function stepBuildingsProduction(
       const inputs = getRecipeInputs(b.recipeId);
       const outputs = getRecipeOutputs(b.recipeId);
 
-      // Output full check
       const outBlocked = outputs.some(
         (oid) => (b.outputBuffer[oid] ?? 0) + (recipe.outputs[oid] ?? 0) > OUTPUT_CAP
       );
@@ -620,7 +771,6 @@ function stepBuildingsProduction(
         continue;
       }
 
-      // Input availability check
       const hasInputs = inputs.every(
         (iid) => (b.inputBuffer[iid] ?? 0) >= (recipe.inputs[iid] ?? 0)
       );
@@ -642,9 +792,7 @@ function stepBuildingsProduction(
           if (b.type === 'lab' && MATRIX_IDS.includes(oid as MatrixId)) {
             const mId = oid as MatrixId;
             state.globalMatrices[mId] = (state.globalMatrices[mId] ?? 0) + qty;
-            // Also keep small buffer in outputBuffer for White Matrix adjacent labs
-            const curBuf = b.outputBuffer[oid] ?? 0;
-            if (curBuf < 6) {
+            if ((b.outputBuffer[oid] ?? 0) < 6) {
               addCount(b.outputBuffer, oid, qty);
             }
           } else {
@@ -652,12 +800,7 @@ function stepBuildingsProduction(
           }
           recordProduced(state, oid, qty);
           b.lastProducedItem = oid;
-          onVisualEvent?.({
-            kind: 'produce',
-            planetId: planet.id,
-            hexKey: b.hexKey,
-            item: oid,
-          });
+          onVisualEvent?.({ kind: 'produce', planetId: planet.id, hexKey: b.hexKey, item: oid });
         }
       }
 
@@ -681,17 +824,15 @@ function stepActiveTech(state: GameState, unlockedLog?: TechId[]): void {
     state.activeTechId = null;
     return;
   }
-
-  // Prerequisites check
-  if (!def.requires.every((req) => state.unlockedTechs.includes(req))) {
-    return;
-  }
+  if (!def.requires.every((req) => state.unlockedTechs.includes(req))) return;
 
   const cost = isInf
-    ? getInfiniteTechCost(activeId as 'inf_mining' | 'inf_speed' | 'inf_dyson', state.infiniteLevels[activeId as 'inf_mining' | 'inf_speed' | 'inf_dyson'] ?? 0)
+    ? getInfiniteTechCost(
+        activeId as 'inf_mining' | 'inf_speed' | 'inf_dyson',
+        state.infiniteLevels[activeId as 'inf_mining' | 'inf_speed' | 'inf_dyson'] ?? 0
+      )
     : def.cost;
 
-  // Feed available global matrices into techProgress
   for (const [k, req] of Object.entries(cost)) {
     if (!req) continue;
     const mId = k as MatrixId;
@@ -704,12 +845,10 @@ function stepActiveTech(state: GameState, unlockedLog?: TechId[]): void {
     }
   }
 
-  // Check completion
   const matricesDone = Object.entries(cost).every(([k, req]) => {
     if (!req) return true;
     return (state.techProgress[k as MatrixId] ?? 0) >= req;
   });
-
   const dysonReady = !def.requiresDysonMW || state.dyson.totalPowerMW >= def.requiresDysonMW;
 
   if (matricesDone && dysonReady) {
@@ -719,12 +858,8 @@ function stepActiveTech(state: GameState, unlockedLog?: TechId[]): void {
       state.infiniteLevels[infKey] = (state.infiniteLevels[infKey] ?? 0) + 1;
     } else {
       state.unlockedTechs.push(activeId);
-      if (activeId === 'interstellar' && state.planets.ignis) {
-        state.planets.ignis.unlocked = true;
-      }
-      if (activeId === 'dyson_swarm' && state.planets.helios) {
-        state.planets.helios.unlocked = true;
-      }
+      if (activeId === 'interstellar' && state.planets.ignis) state.planets.ignis.unlocked = true;
+      if (activeId === 'dyson_swarm' && state.planets.helios) state.planets.helios.unlocked = true;
       if (activeId === 'singularity') {
         state.victoryAchieved = true;
         state.endlessMode = true;
@@ -738,45 +873,59 @@ function stepActiveTech(state: GameState, unlockedLog?: TechId[]): void {
   }
 }
 
-function stepMilestones(state: GameState): void {
+function stepMilestonesAndOnboarding(state: GameState): void {
   if (state.mode !== 'campaign') return;
   const terra = state.planets.terra;
   const allBuildings = Object.values(state.planets).flatMap((p) => Object.values(p.buildings));
+
+  // Interactive FTUE onboarding auto-progression
+  if (terra && state.onboardingStep < 5) {
+    const hasIronMiner = Object.values(terra.buildings).some(
+      (b) => b.type === 'miner' && terra.tiles[b.hexKey]?.ore === 'iron_ore'
+    );
+    const hasSmelter = Object.values(terra.buildings).some((b) => b.type === 'smelter');
+    const hasBeltOrDock =
+      Object.keys(terra.beltsL0).length + Object.keys(terra.beltsL1).length > 0 ||
+      Object.values(terra.buildings).some((b) => b.type === 'dispatch_dock');
+    const firstOrderDone = state.orderHistory.some((h) => h.id === 'ord_wo_001' && h.outcome === 'completed');
+
+    if (state.onboardingStep === 0 && hasIronMiner) state.onboardingStep = 1;
+    if (state.onboardingStep === 1 && hasSmelter) state.onboardingStep = 2;
+    if (state.onboardingStep === 2 && hasBeltOrDock) state.onboardingStep = 3;
+    if (firstOrderDone) state.onboardingStep = 5;
+  }
+
   const check = (id: string, ok: boolean) => {
     if (!ok || state.completedMilestones.includes(id)) return;
     state.completedMilestones.push(id);
     const def = MILESTONES.find((m) => m.id === id);
-    if (def) addStockpile(state.stockpile, def.reward);
+    if (def) {
+      addStockpile(state.stockpile, def.reward);
+      if (def.rewardCR) state.credits += def.rewardCR;
+    }
   };
 
-  const hasIronMiner = terra
-    ? Object.values(terra.buildings).some((b) => b.type === 'miner' && terra.tiles[b.hexKey]?.ore === 'iron_ore')
-    : false;
-  const hasCopperMiner = terra
-    ? Object.values(terra.buildings).some((b) => b.type === 'miner' && terra.tiles[b.hexKey]?.ore === 'copper_ore')
-    : false;
-  check('m_mine_iron_copper', hasIronMiner && hasCopperMiner);
-
-  const hasAdjSmelt = terra
-    ? Object.values(terra.buildings).some(
-        (b) =>
-          b.type === 'smelter' &&
-          neighborKeys(b.hexKey).some((nk) => {
-            const bid = terra.tiles[nk]?.buildingId;
-            return bid && terra.buildings[bid]?.type === 'miner';
-          })
-      )
-    : false;
-  check('m_adjacent_smelt', hasAdjSmelt);
-
+  check(
+    'm_first_order',
+    state.orderHistory.some((h) => h.id === 'ord_wo_001' && h.outcome === 'completed')
+  );
+  const totalBelts = Object.values(state.planets).reduce(
+    (acc, p) => acc + Object.keys(p.beltsL0).length + Object.keys(p.beltsL1).length,
+    0
+  );
+  const hasLift = allBuildings.some((b) => b.type === 'vertical_lift');
+  check('m_first_belt_layer', totalBelts >= 3 || hasLift);
   check('m_first_blue', (state.totalProduced.blue_matrix ?? 0) >= 1);
 
-  const anyRail = Object.values(state.planets).some((p) => p.rails.length > 0);
-  check('m_tech_and_rail', state.unlockedTechs.length >= 1 && anyRail);
-
-  const hasTower = allBuildings.some((b) => b.type === 'logistics_tower');
-  check('m_ignis_chain', state.unlockedTechs.includes('interstellar') && hasTower);
-
+  const unlockedSectors = terra
+    ? Object.values(terra.sectors).filter((s) => s.unlocked).length
+    : 1;
+  check('m_expand_sector', unlockedSectors >= 2);
+  check(
+    'm_ignis_chain',
+    state.unlockedTechs.includes('interstellar') &&
+      allBuildings.some((b) => b.type === 'logistics_tower')
+  );
   check('m_dyson_100mw', state.dyson.totalPowerMW >= 100);
 }
 
@@ -822,17 +971,14 @@ function stepChallengeEvaluation(state: GameState, dt: number): void {
   if (!planet) return;
 
   const buildings = Object.values(planet.buildings).filter((b) => b.type !== 'core');
-  const junctions = buildings.filter((b) => b.type === 'junction').length;
+  const beltsUsed = Object.keys(planet.beltsL0).length + Object.keys(planet.beltsL1).length;
   state.challenge.buildingsUsed = buildings.length;
-  state.challenge.junctionsUsed = junctions;
+  state.challenge.beltsUsed = beltsUsed;
 
-  // Use shorter 10s rolling window for snappy challenge feedback
   const recentCutoff = state.simTime - 10;
   let producedRecent = 0;
   for (const b of state.rateHistory) {
-    if (b.timeSec >= recentCutoff) {
-      producedRecent += b.produced[def.targetItem] ?? 0;
-    }
+    if (b.timeSec >= recentCutoff) producedRecent += b.produced[def.targetItem] ?? 0;
   }
   producedRecent += state.currentBucket.produced[def.targetItem] ?? 0;
   const span = Math.max(5, Math.min(10, state.simTime));
@@ -851,7 +997,7 @@ function stepChallengeEvaluation(state: GameState, dt: number): void {
 
   if (state.challenge.sustainTimer >= def.sustainSec) {
     state.challenge.completed = true;
-    const metricVal = def.sRankMetric === 'junctions' ? junctions : buildings.length;
+    const metricVal = def.sRankMetric === 'belts' ? beltsUsed : buildings.length;
     let rank: 'S' | 'A' | 'B' = 'B';
     if (metricVal <= def.sRankThreshold) rank = 'S';
     else if (metricVal <= def.aRankThreshold) rank = 'A';
@@ -874,7 +1020,6 @@ export function stepSimulation(
   if (dt <= 0) return;
   state.simTime += dt;
 
-  // Cooldown decay on manual extract
   for (const planet of Object.values(state.planets)) {
     if (planet.manualExtractCooldown > 0) {
       planet.manualExtractCooldown = Math.max(0, planet.manualExtractCooldown - dt);
@@ -886,7 +1031,6 @@ export function stepSimulation(
     }
   }
 
-  // Recompute Dyson pool before planets draw from it
   recomputeDysonPower(state);
   state.dyson.drawnPowerMW = 0;
   state.dyson.availablePowerMW = state.dyson.totalPowerMW;
@@ -903,8 +1047,9 @@ export function stepSimulation(
   }
 
   recomputeDysonPower(state);
+  stepOrders(state, dt);
   stepActiveTech(state, unlockedLog);
-  stepMilestones(state);
+  stepMilestonesAndOnboarding(state);
   stepRateHistory(state);
   stepChallengeEvaluation(state, dt);
 }
@@ -916,7 +1061,6 @@ export function fastForwardOffline(state: GameState, elapsedRealSeconds: number)
   const startRockets = state.dyson.rocketsLaunched;
   const techsCompleted: TechId[] = [];
 
-  // Use coarse steps up to 1200 ticks (keeps resume instant!)
   const targetStep = capped > 600 ? 3.0 : capped > 120 ? 1.0 : 0.25;
   let remaining = capped;
   let ticks = 0;

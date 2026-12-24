@@ -1,168 +1,154 @@
-import {
-  Box,
-  Cpu,
-  Flame,
-  FlaskConical,
-  GitFork,
-  Hammer,
-  Layers,
-  Lock,
-  MousePointer2,
-  Orbit,
-  Pickaxe,
-  Radio,
-  Rocket,
-  Snowflake,
-  Sun,
-  Trash2,
-  Waypoints,
-  Wind,
-  Zap,
-} from 'lucide-react';
+import React from 'react';
 import {
   DOCK_CATEGORIES,
   DOCK_ENTRIES,
   ITEMS,
   TECHS,
+  UPGRADE_COST,
   hasStockpile,
 } from '../sim/catalog';
-import type { ItemId } from '../sim/types';
+import type { ItemCounts, ItemId } from '../sim/types';
 import { useGameStore } from '../store/useGameStore';
 
-function formatCostShort(cost: Partial<Record<ItemId, number>>): string {
-  return Object.entries(cost)
-    .filter(([, q]) => q && q > 0)
-    .map(([k, q]) => `${ITEMS[k as ItemId].shortName}${q}`)
-    .join(' ');
+function formatCostBrief(cost: ItemCounts): string {
+  const parts = Object.entries(cost)
+    .filter(([, v]) => v && v > 0)
+    .slice(0, 2)
+    .map(([k, v]) => `${ITEMS[k as ItemId].shortName}${v}`);
+  return parts.length > 0 ? parts.join(' ') : '免费';
 }
 
-const TOOL_ICONS: Record<string, typeof Box> = {
-  miner: Pickaxe,
-  depot: Box,
-  foundation: Layers,
-  wind_turbine: Wind,
-  thermal_gen: Flame,
-  solar_panel: Sun,
-  power_pylon: Zap,
-  radiator: Snowflake,
-  smelter: Flame,
-  assembler: Hammer,
-  chem_plant: FlaskConical,
-  beacon: Radio,
-  rail: Waypoints,
-  junction: GitFork,
-  logistics_tower: Orbit,
-  lab: Cpu,
-  rail_ejector: Orbit,
-  rocket_silo: Rocket,
-  ray_receiver: Sun,
-};
-
-export function BuildDock() {
+export const BuildDock: React.FC = () => {
+  useGameStore((s) => s.tickVersion);
   const game = useGameStore((s) => s.game);
-  const dockCategory = useGameStore((s) => s.dockCategory);
   const selectedTool = useGameStore((s) => s.selectedTool);
+  const activeLayer = useGameStore((s) => s.activeLayer);
+  const beltDir = useGameStore((s) => s.beltDir);
+  const dockCategory = useGameStore((s) => s.dockCategory);
+  const dockCollapsed = useGameStore((s) => s.dockCollapsed);
   const hoveredDockTool = useGameStore((s) => s.hoveredDockTool);
-  const setDockCategory = useGameStore((s) => s.setDockCategory);
+
   const setTool = useGameStore((s) => s.setTool);
+  const setDockCategory = useGameStore((s) => s.setDockCategory);
+  const toggleDockCollapsed = useGameStore((s) => s.toggleDockCollapsed);
+  const toggleLayer = useGameStore((s) => s.toggleLayer);
+  const rotateBeltDir = useGameStore((s) => s.rotateBeltDir);
   const setHoveredDockTool = useGameStore((s) => s.setHoveredDockTool);
 
+  if (dockCollapsed) {
+    return (
+      <div className="build-dock-wrap">
+        <button className="dock-collapsed-pill" onClick={toggleDockCollapsed}>
+          ▲ 展开建造面板 (Tab)
+        </button>
+      </div>
+    );
+  }
+
   const entries = DOCK_ENTRIES.filter((e) => e.category === dockCategory);
-  const activeHintEntry = DOCK_ENTRIES.find(
-    (e) => e.id === (hoveredDockTool ?? (selectedTool !== 'select' && selectedTool !== 'demolish' ? selectedTool : null))
-  );
+  const activeEntry = DOCK_ENTRIES.find((e) => e.id === (hoveredDockTool ?? selectedTool));
+
+  let hintText = '';
+  if (selectedTool === 'belt') {
+    const dirNames = ['东 →', '东北 ↗', '西北 ↖', '西 ←', '西南 ↙', '东南 ↘'];
+    hintText = `传送带模式 (${activeLayer === 1 ? 'L1 高架可跨湖/厂房' : 'L0 地面'}) · 左键按住拖拽自动连续铺带 · 按 R 旋转单格方向 [${dirNames[beltDir]}] · Q/E 切换 L0/L1`;
+  } else if (selectedTool === 'upgrade') {
+    hintText = '原地升阶 (U)：点击矿机/熔炉/制造台/传送带直接升阶至 Mk.II / Mk.III（不破坏现有连线，需 6 齿轮 + 4 电路板）';
+  } else if (selectedTool === 'demolish') {
+    hintText = '拆除模式 (X)：点击建筑或传送带 100% 全额返还材料（优先拆除当前层 L0/L1）';
+  } else if (activeEntry) {
+    const lockNote =
+      activeEntry.requiredTech && !game.unlockedTechs.includes(activeEntry.requiredTech)
+        ? `【未解锁 · 需科技：${TECHS[activeEntry.requiredTech].name}】 `
+        : '';
+    hintText = `${lockNote}${activeEntry.label}：${activeEntry.description}`;
+  }
 
   return (
     <div className="build-dock-wrap">
-      {activeHintEntry && (
-        <div className="dock-hint-strip hud-panel">
-          <span style={{ fontWeight: 600, color: activeHintEntry.accentColor }}>
-            {activeHintEntry.label}
-          </span>
-          <span className="telemetry-sep" />
-          <span style={{ color: '#CBD5E1' }}>
-            {activeHintEntry.requiredTech && !game.unlockedTechs.includes(activeHintEntry.requiredTech)
-              ? `需要科技「${TECHS[activeHintEntry.requiredTech].name}」解锁 · ${activeHintEntry.description}`
-              : activeHintEntry.description}
-          </span>
-        </div>
-      )}
+      {hintText && <div className="dock-hint-strip">{hintText}</div>}
 
-      <div className="build-dock hud-panel">
-        <div className="dock-cats">
-          <div className="dock-cat-tabs" role="tablist" aria-label="建造分类">
+      <div className="build-dock">
+        <div className="dock-top-row">
+          <div className="dock-cats">
             {DOCK_CATEGORIES.map((cat) => (
               <button
                 key={cat.id}
-                id={`dock-cat-${cat.id}`}
                 className={`dock-cat-btn ${dockCategory === cat.id ? 'active' : ''}`}
                 onClick={() => setDockCategory(cat.id)}
               >
-                <span className="mono" style={{ opacity: 0.65, marginRight: 4 }}>
-                  {cat.key}
-                </span>
                 {cat.label}
               </button>
             ))}
           </div>
 
-          <div className="dock-util-row">
+          <div className="topbar-group">
             <button
-              id="tool-select"
-              className={`pill-btn ${selectedTool === 'select' ? 'active' : ''}`}
-              style={{ height: 24, padding: '0 8px', fontSize: 11 }}
+              className={`btn btn-sm ${activeLayer === 1 ? 'btn-primary' : ''}`}
+              onClick={toggleLayer}
+              title="切换当前建造层 L0 地面 / L1 高架 (Q/E)"
+            >
+              当前层: {activeLayer === 1 ? 'L1 高架' : 'L0 地面'}
+            </button>
+            {selectedTool === 'belt' && (
+              <button className="btn btn-sm" onClick={rotateBeltDir} title="旋转单格传送带朝向 (R)">
+                转向 (R)
+              </button>
+            )}
+            <button
+              className={`btn btn-sm ${selectedTool === 'select' ? 'btn-primary' : ''}`}
               onClick={() => setTool('select')}
               title="选择与检查 (Esc)"
             >
-              <MousePointer2 size={12} />
               选择
             </button>
             <button
-              id="tool-demolish"
-              className={`pill-btn ${selectedTool === 'demolish' ? 'active' : ''}`}
-              style={{
-                height: 24,
-                padding: '0 8px',
-                fontSize: 11,
-                color: selectedTool === 'demolish' ? '#FECACA' : undefined,
-              }}
-              onClick={() => setTool('demolish')}
-              title="拆除并 100% 返还 (X / 右键)"
+              className={`btn btn-sm ${selectedTool === 'upgrade' ? 'btn-primary' : ''}`}
+              onClick={() => setTool(selectedTool === 'upgrade' ? 'select' : 'upgrade')}
+              title="原地升阶 Mk.I→III (U)"
+              disabled={!hasStockpile(game.stockpile, UPGRADE_COST) && selectedTool !== 'upgrade'}
             >
-              <Trash2 size={12} />
-              拆除
+              升阶 (U)
+            </button>
+            <button
+              className={`btn btn-sm ${selectedTool === 'demolish' ? 'btn-danger' : ''}`}
+              onClick={() => setTool(selectedTool === 'demolish' ? 'select' : 'demolish')}
+              title="100% 全额返还拆除 (X)"
+            >
+              拆除 (X)
+            </button>
+            <button className="btn btn-sm" onClick={toggleDockCollapsed} title="收起建造栏">
+              ▼
             </button>
           </div>
         </div>
 
         <div className="dock-tools-row">
           {entries.map((entry) => {
-            const locked =
-              entry.requiredTech && !game.unlockedTechs.includes(entry.requiredTech);
+            const techLocked = Boolean(
+              entry.requiredTech && !game.unlockedTechs.includes(entry.requiredTech)
+            );
             const affordable = hasStockpile(game.stockpile, entry.cost);
-            const isActive = selectedTool === entry.id;
-            const Icon = TOOL_ICONS[entry.id] ?? Box;
+            const isSelected = selectedTool === entry.id;
             return (
               <button
                 key={entry.id}
-                id={`tool-${entry.id}`}
-                className={`tool-card ${isActive ? 'active' : ''}`}
-                disabled={!!locked}
+                className={`dock-item ${isSelected ? 'active' : ''}`}
+                disabled={techLocked}
+                onClick={() => setTool(isSelected ? 'select' : entry.id)}
                 onMouseEnter={() => setHoveredDockTool(entry.id)}
                 onMouseLeave={() => setHoveredDockTool(null)}
-                onClick={() => setTool(entry.id)}
               >
-                <span className="tool-name">
-                  {locked ? (
-                    <Lock size={12} style={{ color: '#64748B' }} />
-                  ) : (
-                    <Icon size={13} style={{ color: entry.accentColor, flexShrink: 0 }} />
-                  )}
-                  {entry.label}
-                </span>
-                <span className={`tool-cost ${!locked && !affordable ? 'missing' : ''}`}>
-                  {locked ? '未解锁' : formatCostShort(entry.cost)}
-                </span>
+                <div className="dock-item-name">
+                  <span className="dock-dot" style={{ background: entry.accentColor }} />
+                  <span>{entry.label}</span>
+                </div>
+                <div
+                  className="dock-item-cost mono"
+                  style={{ color: techLocked ? 'var(--ink-muted)' : affordable ? undefined : 'var(--accent-danger)' }}
+                >
+                  {techLocked ? '🔒 待研发' : formatCostBrief(entry.cost)}
+                </div>
               </button>
             );
           })}
@@ -170,4 +156,4 @@ export function BuildDock() {
       </div>
     </div>
   );
-}
+};

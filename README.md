@@ -32,65 +32,63 @@
 
 ---
 
-## ✨ 项目简介
+## ✨ 项目简介（v2.0 星环智造 ERP 大版本）
 
-**HeliosHex（星环工业）** 融合了《戴森球计划》的工业成长闭环、极简网页工厂的低摩擦操作、Civ VI / Islanders 的六边形空间协同博弈、Slipways 的无交叉路径规划与 Mini Metro 的五声音阶触觉反馈。
+**HeliosHex（星环智造 ERP）** 融合了《戴森球计划》的工业成长闭环、**现代浅色工业 ERP/MES 工作台**的秩序美学、**2D ↔ 2.5D 立体六边形星球**与**双层立体传送带（L0 地面 + L1 高架）**：
 
-我们刻意**砍掉了繁琐的手铺传送带和分拣器微操**，把全部可玩性聚焦在**有限六边形星球上的排兵布阵与拓扑取舍**：
-
-> 把采矿机放到矿脉上、紧贴着放一座电弧熔炉，原料即刻自动流转；
-> 用不可随意交叉的定向磁轨跨越裂谷，在增幅共振与热负荷散热间寻找平衡，开拓特化行星，亲手把恒星包裹在旋转的 3D 戴森壳层之中。
+> 紧贴放置即可免传送带自动直连，按住拖拽即可铺设六边形传送带，配合**垂直升降梯**搭建跨越湖泊与厂房的 **L1 高架物流立交**；
+> 承接 **ERP 客户订单**赚取信用点 (CR) 逐步划拨 **331 格广袤主星**的 6 大外围工业园区，用内置 **BOM 配方计算器**精确配平产线，最终点燃 3D 戴森球。
 
 <div align="center">
-  <img src="./docs/assets/gameplay-preview-v2.png" alt="HeliosHex 实机运行截图" width="92%" />
+  <img src="./docs/assets/gameplay-preview-v3.png" alt="HeliosHex v2.0 浅色 ERP 2.5D 实机运行截图" width="94%" />
   <br />
-  <sub>60 FPS 高清 Canvas 2D 实机画面 — 母星苍蓝摇篮示范产线、矿脉与配方微标、邻接光桥及实时遥测。</sub>
+  <sub>HeliosHex v2.0 实机画面 — 浅色工业 ERP 工作台、2.5D 立体六边形主星、L1 高架传送带跨湖直送出货站、外围锁区扩地标牌与可收束侧栏。</sub>
 </div>
 
 ---
 
-## 🧩 核心机制一览
+## 🧩 v2.0 核心机制一览
 
 <div align="center">
-  <img src="./docs/assets/demo-hex-flow-zh.gif" alt="零传送带邻接流转与定向磁轨动画演示" width="720" />
+  <img src="./docs/assets/demo-hex-flow-zh.gif" alt="零传送带邻接流转与立体物流演示" width="720" />
 </div>
 
 <br />
 
 <table>
   <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/hex-grid.svg" width="44" alt="六边形邻接" /></td>
+    <td width="64" align="center"><img src="./docs/assets/icons/hex-grid.svg" width="44" alt="2D/2.5D与双层物流" /></td>
     <td>
-      <strong>零传送带邻接直连 &amp; 智能配方推断</strong><br />
-      相邻六边形建筑按需自动传输物料，彻底告别机械拉带；放置熔炉、制造台、化工与研究站时，会根据周边矿脉与产物<strong>自动推断默认配方</strong>。
+      <strong>2D ↔ 2.5D 平滑切换 &amp; L0/L1 立体传送带</strong><br />
+      保留紧贴免传送带直连的零门槛上手体验，同时新增<strong>左键拖拽连续铺带 (B)</strong>、<strong>垂直升降梯</strong>、<strong>分流器 / 合流器</strong>与<strong>原地升阶 (Mk.I→III)</strong>；按 <code>Q/E</code> 切换 <strong>L1 高架层</strong>可直接飞越湖泊、裂谷与地面厂房。
     </td>
   </tr>
   <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/mag-rail.svg" width="44" alt="定向磁轨" /></td>
+    <td width="64" align="center"><img src="./docs/assets/icons/mag-rail.svg" width="44" alt="ERP与BOM" /></td>
     <td>
-      <strong>防交叉定向磁轨 &amp; 立体交枢纽</strong><br />
-      跨格远程传输使用 BFS 自动寻找最短路线，默认<strong>不可交叉</strong>；如需跨线，必须建造占格且耗电的「<strong>磁轨立交枢纽</strong>」（单格最多 3 轨立体交叉）。
+      <strong>现代浅色 ERP / MES 工作台 &amp; 内置 BOM 计算器</strong><br />
+      全浅色高对比工业界面（支持一键切换深色），左侧 52px 导航轨驱动单抽屉交互，按 <code>Tab</code> 一键收起全部侧栏与底座；内置<strong>客户销售订单（经营策略向 + 应急空运）</strong>、<strong>WMS 安全库存警报</strong>与<strong>多级树状 BOM 配方计算器</strong>。
     </td>
   </tr>
   <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/thermal-beacon.svg" width="44" alt="热力与共振" /></td>
+    <td width="64" align="center"><img src="./docs/assets/icons/thermal-beacon.svg" width="44" alt="331格大主星与空间博弈" /></td>
     <td>
-      <strong>互相拉扯的四大空间博弈</strong><br />
-      风力涡轮机紧贴摆放触发 <code>-25%</code> 尾流干扰；增幅共振塔为周围 6 格提供 <code>+50%</code> 加速，同时附加 <code>+1</code> 热负荷；热负荷 ≥ 3 将触发过热降速（<code>-30%</code>），需借水域（<code>-2</code>）或低温散热塔（<code>-2</code>，邻水增强至 <code>-3</code>）破局。
+      <strong>331 格可拓展大主星 &amp; 27 种特色工业建筑</strong><br />
+      主星扩容至半径 10（331 格），起手 61 格核心园区 + <strong>6 大可购买外围特色扇区</strong>（赤道光伏带、北湖化工湾区、深谷地热带、稀矿深勘特区等）；新增柔性制造单元、QMS 质检站、TPM 维保站、裂谷地热电站、储能电池簇、高压变电站等 27 种建筑。
     </td>
   </tr>
   <tr>
     <td width="64" align="center"><img src="./docs/assets/icons/dyson-sphere.svg" width="44" alt="戴森球" /></td>
     <td>
       <strong>三颗特化星球 &amp; 3D 戴森球建设</strong><br />
-      从均衡母星「<strong>苍蓝摇篮</strong>」起步，解锁富钛高硅且无水域的「<strong>炽岩熔域</strong>」与半星永昼 2.0× 光照的「<strong>永昼观星台</strong>」，跨星调度物流、弹射太阳帆、发射运载火箭闭合永久戴森壳层。
+      从均衡母星「<strong>苍蓝摇篮</strong>」起步，解锁富钛高硅的「<strong>炽岩熔域</strong>」与半星永昼 2.0× 光照的「<strong>永昼观星台</strong>」，跨星调度物流、弹射太阳帆、发射运载火箭闭合永久戴森壳层。
     </td>
   </tr>
   <tr>
-    <td width="64" align="center"><img src="./docs/assets/icons/blueprint-puzzle.svg" width="44" alt="极限挑战" /></td>
+    <td width="64" align="center"><img src="./docs/assets/icons/blueprint-puzzle.svg" width="44" alt="无感存储与Gist" /></td>
     <td>
-      <strong>4 关独立极限蓝图挑战</strong><br />
-      在 19 格与 37 格微型星球上挑战紧凑布局极限（<em>微型蓝糖工坊</em>、<em>散热迷宫</em>、<em>磁轨立交术</em>、<em>迷你戴森阵</em>），争夺 S / A / B 评级，完全独立不覆盖主线存档。
+      <strong>无感本地存储（方案 A）+ GitHub Gist 私有云（方案 B）</strong><br />
+      异步防抖 <strong>IndexedDB</strong> 静默保存 + 3 手动槽位 + 导入前回滚快照 + 多标签页写入锁 + 一键 Gzip 存档码；可选填个人 GitHub Token 直连个人私有 Gist 云同步，并已预留方案 C（Serverless）/ 方案 D（自托管数据库）标准 <code>StorageProvider</code> 接口。
     </td>
   </tr>
 </table>
@@ -103,14 +101,14 @@
 
 ## 📦 内容规模与体验特性
 
-| 模块 | v1.0 已实现内容 |
+| 模块 | v2.0 已实现内容 |
 | :--- | :--- |
-| **戴森球工业链** | **28 种物品**、**21 条整洁配比配方**、**五色科研矩阵**（蓝 / 红 / 黄 / 绿 / 白）+ 太阳帆与小型运载火箭 |
-| **建筑与工具** | **18 种独立建筑** + 定向磁轨工具 + 裂谷地基重塑 + **拆除 100% 全额返还建材** |
-| **科技与终局** | **8 项主线科技**（解锁星球、星际物流塔、戴森云/壳层与主脑奇点终局）+ **3 项无限重复强化科技** |
-| **战术叠加层** | **4 种实时地图视图**：标准视图、电网覆盖视图、热负荷视图、瓶颈高亮视图 |
-| **减负与长线** | 地图矿脉/配方微标、右下角实时地形遥测条、悬停预览 `+50%` / `-25%` / `过热警告`、一键部署示范产线、内置指南 (`?`)、本地自动存档 + JSON 备份、最长 **4 小时离线演进报告** |
-| **视听手感** | 纯代码 **WebAudio 五声音阶合成器**（建造、弹射、科研和弦），支持一键静音 |
+| **立体工业链** | **29 种物品**、**22 条整洁配比配方**、**五色科研矩阵** + 太阳帆与运载火箭，支持 **L0 地面 + L1 高架** 双层物流 |
+| **建筑与升阶** | **27 种独立建筑**（含升降梯、分流/合流器、出货站、柔性单元、质检/维保站、地热、储能、变电站）+ **Mk.I→III 原地升阶** + **100% 拆除返还** |
+| **ERP / MES 系统** | **客户订单驱动**（新手首单/标准长单/加急快单/高品控单 + 应急空运）、**331 格 7 扇区扩地**、**WMS 安全库存警戒**、**多级 BOM 树与地图定位** |
+| **视图与交互** | **2D / 2.5D 平滑切换**、**浅色 ERP / 深色双主题**、**全部侧栏与底座 100% 可收束 (`Tab`)**、4 种战术叠加层、交互式新手引导 |
+| **无感存储与同步** | **方案 A**（IndexedDB 无感防抖 + 3 槽位 + 自动回滚快照 + BroadcastChannel 多标签锁 + Gzip 存档码）+ **方案 B**（GitHub Gist 私有云）+ **方案 C/D 预留接口** |
+| **视听手感** | 纯代码 **WebAudio 五声音阶合成器**（建造、弹射、科研和弦），支持一键静音与最长 **4 小时离线演进** |
 
 ---
 

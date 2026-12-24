@@ -1,20 +1,29 @@
 import { create } from 'zustand';
 import {
-  createMagRail,
+  acceptOrder,
+  declineOrder,
+  deliverOrderFromStockpile,
   demolishAt,
+  emergencyBuyItem,
+  isSectorUnlocked,
   loadDemoStarterFactory,
   manualCoreExtract,
+  paintBeltStroke,
+  placeBeltTile,
   placeBuilding,
-  removeMagRail,
   selectActiveTech,
   setBuildingRecipe,
   setLogisticsSlot,
+  setSafetyThreshold,
   switchPlanet,
   terraformRift,
   toggleDepotUpload,
+  toggleLiftDirection,
   toggleRayReceiverMode,
+  unlockSector,
+  upgradeAt,
 } from '../sim/actions';
-import { TECHS } from '../sim/catalog';
+import { ITEMS, TECHS } from '../sim/catalog';
 import { fastForwardOffline, stepSimulation } from '../sim/engine';
 import {
   CHALLENGES,
@@ -22,24 +31,27 @@ import {
   createInitialCampaignState,
 } from '../sim/planets';
 import {
-  clearCampaignSave,
-  loadCampaign,
-  loadChallengeRanks,
-  parseSaveJson,
-  saveCampaign,
-  saveChallengeRanks,
+  encodeSaveCode,
+  saveManager,
+  type GistConfig,
+  type SaveSlotMeta,
+  type SaveSyncState,
 } from '../sim/storage';
 import type {
   BuildingType,
+  DockCategory,
   GameNotification,
   GameState,
   ItemId,
+  LayerId,
   LogisticsSlotMode,
   OfflineReport,
   OverlayMode,
   RecipeId,
   TechId,
+  ThemeMode,
   ToolId,
+  ViewMode,
   VisualEvent,
 } from '../sim/types';
 import { synth } from '../audio/synth';
@@ -47,58 +59,124 @@ import { synth } from '../audio/synth';
 // Non-React mutable event queue so Canvas reads 60fps particles with zero React re-render overhead.
 export const visualEventBus: VisualEvent[] = [];
 export function pushVisualEvent(e: VisualEvent): void {
-  if (visualEventBus.length < 400) {
+  if (visualEventBus.length < 420) {
     visualEventBus.push(e);
   }
 }
 
-export type ModalId = 'none' | 'tech' | 'dyson' | 'stats' | 'challenges' | 'save' | 'help';
+export type ModalId = 'none' | 'tech' | 'dyson' | 'challenges' | 'help';
+export type DrawerId = 'none' | 'orders' | 'wms' | 'bom' | 'storage';
 
 export interface CameraRequest {
   seq: number;
-  target: 'center';
+  target: 'center' | 'hex';
+  hexKey?: string;
+}
+
+const PREF_THEME_KEY = 'helios_hex_theme_v2';
+const PREF_VIEW_KEY = 'helios_hex_view_v2';
+
+function loadInitialTheme(): ThemeMode {
+  if (typeof localStorage === 'undefined') return 'light';
+  const v = localStorage.getItem(PREF_THEME_KEY);
+  return v === 'dark' ? 'dark' : 'light';
+}
+
+function loadInitialView(): ViewMode {
+  if (typeof localStorage === 'undefined') return '2.5d';
+  const v = localStorage.getItem(PREF_VIEW_KEY);
+  return v === '2d' ? '2d' : '2.5d';
+}
+
+function applyThemeToDom(theme: ThemeMode): void {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = theme;
+  }
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(PREF_THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 interface GameStore {
   game: GameState;
   campaignBackup: GameState | null;
+  storageReady: boolean;
+  saveStatus: SaveSyncState;
+  lastSavedAt: number | null;
+  localSlots: SaveSlotMeta[];
+  gistConfig: GistConfig;
+  gistBusy: boolean;
+
+  // Spatial & ERP UI state
   selectedTool: ToolId;
+  activeLayer: LayerId;
+  beltDir: number; // 0..5 default single-click belt direction (R to rotate)
+  viewMode: ViewMode;
+  themeMode: ThemeMode;
+  activeDrawer: DrawerId;
+  dockCollapsed: boolean;
+  dockCategory: DockCategory;
   selectedHexKey: string | null;
+  selectedSectorId: string | null;
   hoveredHexKey: string | null;
   hoveredDockTool: string | null;
-  railStartHex: string | null;
+  bomHighlightItem: ItemId | null;
   overlayMode: OverlayMode;
   activeModal: ModalId;
   notifications: GameNotification[];
   offlineReport: OfflineReport | null;
   muted: boolean;
   cameraRequest: CameraRequest;
-  missionCollapsed: boolean;
-  dockCategory: 'extract' | 'power' | 'production' | 'logistics' | 'dyson';
   tickVersion: number;
+
+  // Lifecycle
+  initStorage: () => Promise<void>;
+  refreshLocalSlots: () => Promise<void>;
+  reclaimWriteLease: () => void;
 
   // Controls
   setTool: (tool: ToolId) => void;
-  setDockCategory: (cat: 'extract' | 'power' | 'production' | 'logistics' | 'dyson') => void;
+  setActiveLayer: (layer: LayerId) => void;
+  toggleLayer: () => void;
+  rotateBeltDir: () => void;
+  setViewMode: (mode: ViewMode) => void;
+  toggleViewMode: () => void;
+  setThemeMode: (mode: ThemeMode) => void;
+  toggleThemeMode: () => void;
+  setActiveDrawer: (drawer: DrawerId) => void;
+  toggleDrawer: (drawer: Exclude<DrawerId, 'none'>) => void;
+  toggleDockCollapsed: () => void;
+  collapseAllPanels: () => void;
+  setDockCategory: (cat: DockCategory) => void;
   setSelectedHex: (key: string | null) => void;
+  setSelectedSector: (sectorId: string | null) => void;
   setHoveredHex: (key: string | null) => void;
   setHoveredDockTool: (id: string | null) => void;
-  setRailStartHex: (key: string | null) => void;
+  setBomHighlightItem: (item: ItemId | null) => void;
   setOverlayMode: (mode: OverlayMode) => void;
   setActiveModal: (modal: ModalId) => void;
   setSpeed: (speed: 0 | 1 | 2 | 4) => void;
   toggleMute: () => void;
-  toggleMissionCollapsed: () => void;
   requestResetCamera: () => void;
+  focusHex: (hexKey: string) => void;
   dismissOfflineReport: () => void;
+  dismissOnboarding: () => void;
   dismissNotification: (id: string) => void;
   notify: (message: string, kind?: 'info' | 'success' | 'warning') => void;
 
-  // Simulation actions
+  // Canvas & building actions
   handleHexClick: (hexKey: string) => void;
   handleHexRightClick: (hexKey: string) => void;
+  handleBeltDragStroke: (fromKey: string, toKey: string) => void;
   handleEyedropper: (hexKey: string) => void;
+  upgradeAtHex: (hexKey: string, layer?: LayerId) => void;
   changeRecipe: (buildingId: string, recipeId: RecipeId) => void;
+  flipLiftDir: (buildingId: string) => void;
+  setSplitterFilter: (buildingId: string, item: ItemId | null) => void;
   updateLogisticsSlot: (
     buildingId: string,
     slotIndex: number,
@@ -107,512 +185,891 @@ interface GameStore {
   ) => void;
   flipRayMode: (buildingId: string) => void;
   flipDepotUpload: (buildingId: string) => void;
-  deleteRail: (railId: string) => void;
   extractCore: () => void;
   chooseTech: (techId: TechId | null) => void;
   changePlanet: (planetId: string) => void;
   applyDemoStarter: () => void;
 
-  // Mode & save management
+  // ERP Orders, WMS & Sectors
+  unlockSectorById: (sectorId: string) => void;
+  acceptErpOrder: (orderId: string) => void;
+  declineErpOrder: (orderId: string) => void;
+  deliverErpOrder: (orderId: string) => void;
+  emergencyBuy: (item: ItemId, qty?: number) => void;
+  updateSafetyStock: (item: ItemId, minQty: number) => void;
+
+  // Mode & Seamless Storage (Plan A + Plan B Gist)
   startChallenge: (challengeId: string) => void;
   exitChallengeToCampaign: () => void;
   restartCurrentChallenge: () => void;
-  newCampaignGame: () => void;
-  saveNow: () => void;
-  importCampaignJson: (raw: string) => boolean;
+  newCampaignGame: () => Promise<void>;
+  saveNow: () => Promise<void>;
+  saveToManualSlot: (slotIndex: 1 | 2 | 3, label?: string) => Promise<void>;
+  loadFromSlot: (slotId: string) => Promise<void>;
+  deleteLocalSlot: (slotId: string) => Promise<void>;
+  exportSaveCode: () => Promise<string>;
+  importSaveCode: (raw: string) => Promise<boolean>;
+  updateGistConfig: (patch: Partial<GistConfig>) => void;
+  uploadGistNow: () => Promise<void>;
+  downloadGistNow: () => Promise<void>;
   tick: (dtSec: number) => void;
 }
 
 let notifSeq = 1;
 let lastLaunchSound = 0;
 
-function loadBootState(): { state: GameState; offline: OfflineReport | null } {
-  const loaded = loadCampaign();
-  if (loaded) {
-    let offline: OfflineReport | null = null;
-    if (loaded.elapsedSeconds >= 60) {
-      offline = fastForwardOffline(loaded.state, loaded.elapsedSeconds);
-    }
-    return { state: loaded.state, offline };
-  }
-  const fresh = createInitialCampaignState();
-  fresh.challengeBestRanks = loadChallengeRanks();
-  return { state: fresh, offline: null };
-}
+const initialTheme = loadInitialTheme();
+applyThemeToDom(initialTheme);
+const initialView = loadInitialView();
 
-const boot = loadBootState();
-
-function cloneStateShallow(s: GameState): GameState {
-  // We mutate simulation state in-place for high performance, then bump tickVersion
-  // so React subscribes cleanly while avoiding deep-clone overhead every 100ms.
-  return s;
-}
-
-export const useGameStore = create<GameStore>((set, get) => ({
-  game: boot.state,
-  campaignBackup: null,
-  selectedTool: 'select',
-  selectedHexKey: null,
-  hoveredHexKey: null,
-  hoveredDockTool: null,
-  railStartHex: null,
-  overlayMode: 'standard',
-  activeModal: 'none',
-  notifications: [],
-  offlineReport: boot.offline,
-  muted: false,
-  cameraRequest: { seq: 0, target: 'center' },
-  missionCollapsed: false,
-  dockCategory: 'extract',
-  tickVersion: 0,
-
-  notify: (message, kind = 'info') => {
-    const id = `n_${notifSeq++}`;
-    const note: GameNotification = { id, message, kind, timestamp: Date.now() };
-    set((s) => ({
-      notifications: [...s.notifications.slice(-3), note],
-    }));
-    setTimeout(() => {
-      set((s) => ({
-        notifications: s.notifications.filter((n) => n.id !== id),
-      }));
-    }, 3600);
-  },
-
-  dismissNotification: (id) =>
-    set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
-
-  setTool: (tool) => {
-    synth.playClick();
-    set({
-      selectedTool: tool,
-      railStartHex: tool === 'rail' ? get().railStartHex : null,
-    });
-  },
-
-  setDockCategory: (cat) => set({ dockCategory: cat }),
-  setSelectedHex: (key) => set({ selectedHexKey: key }),
-  setHoveredHex: (key) => {
-    if (get().hoveredHexKey !== key) set({ hoveredHexKey: key });
-  },
-  setHoveredDockTool: (id) => {
-    if (get().hoveredDockTool !== id) set({ hoveredDockTool: id });
-  },
-  setRailStartHex: (key) => set({ railStartHex: key }),
-  setOverlayMode: (mode) => {
-    synth.playClick();
-    set({ overlayMode: mode });
-  },
-  setActiveModal: (modal) => {
-    synth.playClick();
-    set({ activeModal: modal });
-  },
-  setSpeed: (speed) => {
+export const useGameStore = create<GameStore>((set, get) => {
+  const triggerAutoSave = () => {
     const g = get().game;
-    g.speed = speed;
-    synth.playClick();
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-  toggleMute: () => {
-    const next = !get().muted;
-    synth.setMuted(next);
-    set({ muted: next });
-  },
-  toggleMissionCollapsed: () => set((s) => ({ missionCollapsed: !s.missionCollapsed })),
-  requestResetCamera: () =>
-    set((s) => ({ cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' } })),
-  dismissOfflineReport: () => set({ offlineReport: null }),
-
-  handleHexClick: (hexKey) => {
-    const { game, selectedTool, railStartHex, notify } = get();
-    const planet = game.planets[game.activePlanetId];
-    if (!planet) return;
-    const tile = planet.tiles[hexKey];
-    if (!tile) return;
-
-    if (selectedTool === 'select') {
-      if (tile.buildingId) {
-        synth.playClick();
-        set({ selectedHexKey: hexKey });
-      } else {
-        set({ selectedHexKey: null });
-      }
-      return;
+    if (g.mode === 'campaign') {
+      saveManager.scheduleAutoSave(g, 900);
     }
+  };
 
-    if (selectedTool === 'demolish') {
-      const res = demolishAt(game, hexKey, pushVisualEvent);
+  return {
+    game: createInitialCampaignState(),
+    campaignBackup: null,
+    storageReady: false,
+    saveStatus: 'idle',
+    lastSavedAt: null,
+    localSlots: [],
+    gistConfig: saveManager.getGistConfig(),
+    gistBusy: false,
+
+    selectedTool: 'select',
+    activeLayer: 0,
+    beltDir: 0,
+    viewMode: initialView,
+    themeMode: initialTheme,
+    activeDrawer: 'none',
+    dockCollapsed: false,
+    dockCategory: 'logistics',
+    selectedHexKey: null,
+    selectedSectorId: null,
+    hoveredHexKey: null,
+    hoveredDockTool: null,
+    bomHighlightItem: null,
+    overlayMode: 'standard',
+    activeModal: 'none',
+    notifications: [],
+    offlineReport: null,
+    muted: false,
+    cameraRequest: { seq: 0, target: 'center' },
+    tickVersion: 0,
+
+    initStorage: async () => {
+      if (get().storageReady) return;
+      saveManager.attach((status, savedAt) => {
+        set((s) => ({
+          saveStatus: status,
+          lastSavedAt: savedAt ?? s.lastSavedAt,
+        }));
+      });
+
+      try {
+        const loaded = await saveManager.loadPrimary();
+        const slots = await saveManager.listLocalSlots();
+        if (loaded) {
+          let offline: OfflineReport | null = null;
+          const elapsed = Math.max(0, (Date.now() - (loaded.lastSavedAt || Date.now())) / 1000);
+          if (elapsed >= 60 && loaded.mode === 'campaign') {
+            offline = fastForwardOffline(loaded, elapsed);
+          }
+          set((s) => ({
+            game: loaded,
+            offlineReport: offline,
+            localSlots: slots,
+            storageReady: true,
+            saveStatus: 'saved',
+            lastSavedAt: loaded.lastSavedAt || Date.now(),
+            tickVersion: s.tickVersion + 1,
+          }));
+        } else {
+          set({
+            localSlots: slots,
+            storageReady: true,
+            saveStatus: 'saved',
+            lastSavedAt: Date.now(),
+          });
+          // Seed initial primary save silently
+          saveManager.scheduleAutoSave(get().game, 1500);
+        }
+      } catch {
+        set({ storageReady: true, saveStatus: 'error' });
+      }
+    },
+
+    refreshLocalSlots: async () => {
+      const slots = await saveManager.listLocalSlots();
+      set({ localSlots: slots });
+    },
+
+    reclaimWriteLease: () => {
+      saveManager.reclaimTabLease();
+      triggerAutoSave();
+      get().notify('已接管当前标签页的无感存储写入锁', 'success');
+    },
+
+    notify: (message, kind = 'info') => {
+      const id = `n_${notifSeq++}`;
+      const note: GameNotification = { id, message, kind, timestamp: Date.now() };
+      set((s) => ({ notifications: [...s.notifications.slice(-3), note] }));
+      setTimeout(() => {
+        set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) }));
+      }, 3600);
+    },
+
+    dismissNotification: (id) =>
+      set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
+
+    setTool: (tool) => {
+      synth.playClick();
+      set({ selectedTool: tool });
+    },
+
+    setActiveLayer: (layer) => {
+      synth.playClick();
+      set({ activeLayer: layer });
+    },
+
+    toggleLayer: () => {
+      const next: LayerId = get().activeLayer === 0 ? 1 : 0;
+      synth.playClick();
+      set({ activeLayer: next });
+      get().notify(next === 1 ? '已切换至 L1 高架物流层（可跨越水域与厂房）' : '已切换至 L0 地面层', 'info');
+    },
+
+    rotateBeltDir: () => {
+      synth.playClick();
+      set((s) => ({ beltDir: (s.beltDir + 1) % 6 }));
+    },
+
+    setViewMode: (mode) => {
+      synth.playClick();
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(PREF_VIEW_KEY, mode);
+        } catch {
+          // ignore
+        }
+      }
+      set({ viewMode: mode });
+    },
+
+    toggleViewMode: () => {
+      const next: ViewMode = get().viewMode === '2.5d' ? '2d' : '2.5d';
+      get().setViewMode(next);
+    },
+
+    setThemeMode: (mode) => {
+      synth.playClick();
+      applyThemeToDom(mode);
+      set({ themeMode: mode });
+    },
+
+    toggleThemeMode: () => {
+      const next: ThemeMode = get().themeMode === 'light' ? 'dark' : 'light';
+      get().setThemeMode(next);
+    },
+
+    setActiveDrawer: (drawer) => {
+      synth.playClick();
+      set({ activeDrawer: drawer });
+      if (drawer === 'storage') {
+        void get().refreshLocalSlots();
+      }
+    },
+
+    toggleDrawer: (drawer) => {
+      const cur = get().activeDrawer;
+      const next: DrawerId = cur === drawer ? 'none' : drawer;
+      get().setActiveDrawer(next);
+    },
+
+    toggleDockCollapsed: () => {
+      synth.playClick();
+      set((s) => ({ dockCollapsed: !s.dockCollapsed }));
+    },
+
+    collapseAllPanels: () => {
+      synth.playClick();
+      const s = get();
+      const anythingOpen =
+        s.activeDrawer !== 'none' || s.selectedHexKey !== null || s.selectedSectorId !== null || !s.dockCollapsed;
+      if (anythingOpen) {
+        set({
+          activeDrawer: 'none',
+          selectedHexKey: null,
+          selectedSectorId: null,
+          dockCollapsed: true,
+        });
+      } else {
+        set({ dockCollapsed: false });
+      }
+    },
+
+    setDockCategory: (cat) => set({ dockCategory: cat, dockCollapsed: false }),
+    setSelectedHex: (key) => set({ selectedHexKey: key, selectedSectorId: null }),
+    setSelectedSector: (sectorId) => set({ selectedSectorId: sectorId, selectedHexKey: null }),
+    setHoveredHex: (key) => {
+      if (get().hoveredHexKey !== key) set({ hoveredHexKey: key });
+    },
+    setHoveredDockTool: (id) => {
+      if (get().hoveredDockTool !== id) set({ hoveredDockTool: id });
+    },
+    setBomHighlightItem: (item) => {
+      synth.playClick();
+      set((s) => ({ bomHighlightItem: s.bomHighlightItem === item ? null : item }));
+    },
+    setOverlayMode: (mode) => {
+      synth.playClick();
+      set({ overlayMode: mode });
+    },
+    setActiveModal: (modal) => {
+      synth.playClick();
+      set({ activeModal: modal });
+    },
+    setSpeed: (speed) => {
+      const g = get().game;
+      g.speed = speed;
+      synth.playClick();
+      set((s) => ({ tickVersion: s.tickVersion + 1 }));
+    },
+    toggleMute: () => {
+      const next = !get().muted;
+      synth.setMuted(next);
+      set({ muted: next });
+    },
+    requestResetCamera: () =>
+      set((s) => ({ cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' } })),
+    focusHex: (hexKey) =>
+      set((s) => ({ cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'hex', hexKey } })),
+    dismissOfflineReport: () => set({ offlineReport: null }),
+    dismissOnboarding: () => {
+      const g = get().game;
+      g.onboardingStep = 5;
+      triggerAutoSave();
+      set((s) => ({ tickVersion: s.tickVersion + 1 }));
+    },
+
+    handleHexClick: (hexKey) => {
+      const { game, selectedTool, activeLayer, beltDir, notify } = get();
+      const planet = game.planets[game.activePlanetId];
+      if (!planet) return;
+      const tile = planet.tiles[hexKey];
+      if (!tile) return;
+
+      // Clicking a locked sector opens sector unlock inspector
+      if (!isSectorUnlocked(game, game.activePlanetId, hexKey)) {
+        synth.playClick();
+        set({ selectedSectorId: tile.sectorId, selectedHexKey: null });
+        return;
+      }
+
+      if (selectedTool === 'select') {
+        const hasTarget =
+          Boolean(tile.buildingId) ||
+          Boolean(tile.upperBuildingId) ||
+          Boolean(planet.beltsL0[hexKey]) ||
+          Boolean(planet.beltsL1[hexKey]);
+        if (hasTarget) {
+          synth.playClick();
+          set({ selectedHexKey: hexKey, selectedSectorId: null });
+        } else {
+          set({ selectedHexKey: null, selectedSectorId: null });
+        }
+        return;
+      }
+
+      if (selectedTool === 'demolish') {
+        const res = demolishAt(game, hexKey, activeLayer, pushVisualEvent);
+        if (res.ok) {
+          synth.playDemolish();
+          if (get().selectedHexKey === hexKey) set({ selectedHexKey: null });
+          triggerAutoSave();
+        } else if (res.reason) {
+          synth.playError();
+          notify(res.reason, 'warning');
+        }
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+        return;
+      }
+
+      if (selectedTool === 'upgrade') {
+        const res = upgradeAt(game, hexKey, activeLayer);
+        if (res.ok) {
+          synth.playBuild();
+          notify('原地升阶成功（Mk.II/III 速率与效率已提升）', 'success');
+          triggerAutoSave();
+        } else if (res.reason) {
+          synth.playError();
+          notify(res.reason, 'warning');
+        }
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+        return;
+      }
+
+      if (selectedTool === 'foundation') {
+        const res = terraformRift(game, hexKey);
+        if (res.ok) {
+          synth.playBuild();
+          notify('裂谷已重塑为可建平地', 'success');
+          triggerAutoSave();
+        } else if (res.reason) {
+          synth.playError();
+          notify(res.reason, 'warning');
+        }
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+        return;
+      }
+
+      if (selectedTool === 'belt') {
+        const res = placeBeltTile(game, hexKey, activeLayer, beltDir);
+        if (res.ok) {
+          synth.playBuild();
+          triggerAutoSave();
+        } else if (res.reason) {
+          synth.playError();
+          notify(res.reason, 'warning');
+        }
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+        return;
+      }
+
+      // Building placement
+      const bType = selectedTool as BuildingType;
+      const res = placeBuilding(game, hexKey, bType, activeLayer, pushVisualEvent);
       if (res.ok) {
-        synth.playDemolish();
-        if (get().selectedHexKey === hexKey) set({ selectedHexKey: null });
-        saveCampaign(game);
+        synth.playBuild();
+        set({ selectedHexKey: hexKey, selectedSectorId: null });
+        triggerAutoSave();
       } else if (res.reason) {
         synth.playError();
         notify(res.reason, 'warning');
       }
       set((s) => ({ tickVersion: s.tickVersion + 1 }));
-      return;
-    }
+    },
 
-    if (selectedTool === 'foundation') {
-      const res = terraformRift(game, hexKey);
-      if (res.ok) {
-        synth.playPlace();
-        notify('裂谷已重塑为可建造平地', 'success');
-        saveCampaign(game);
-      } else {
-        synth.playError();
-        notify(res.reason ?? '无法重塑', 'warning');
-      }
-      set((s) => ({ tickVersion: s.tickVersion + 1 }));
-      return;
-    }
-
-    if (selectedTool === 'rail') {
-      if (!tile.buildingId) {
-        if (railStartHex) {
-          set({ railStartHex: null });
-          notify('已取消磁轨起点', 'info');
-        } else {
-          notify('请点击起点建筑', 'info');
-        }
-        return;
-      }
-      if (!railStartHex) {
-        set({ railStartHex: hexKey });
+    handleBeltDragStroke: (fromKey, toKey) => {
+      const { game, activeLayer, notify } = get();
+      const res = paintBeltStroke(game, fromKey, toKey, activeLayer);
+      if (res.placed > 0) {
         synth.playClick();
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.lastReason) {
+        notify(res.lastReason, 'warning');
+      }
+    },
+
+    handleHexRightClick: (hexKey) => {
+      const { game, selectedTool, activeLayer } = get();
+      if (selectedTool !== 'select') {
+        set({ selectedTool: 'select' });
         return;
       }
-      if (railStartHex === hexKey) {
-        set({ railStartHex: null });
-        return;
-      }
-      const res = createMagRail(game, railStartHex, hexKey);
+      const res = demolishAt(game, hexKey, activeLayer, pushVisualEvent);
       if (res.ok) {
-        synth.playRail();
-        notify('定向磁轨已铺设', 'success');
-        set({ railStartHex: null });
-        saveCampaign(game);
-      } else {
+        synth.playDemolish();
+        if (get().selectedHexKey === hexKey) set({ selectedHexKey: null });
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      }
+    },
+
+    handleEyedropper: (hexKey) => {
+      const { game, activeLayer } = get();
+      const planet = game.planets[game.activePlanetId];
+      const tile = planet?.tiles[hexKey];
+      if (!tile) return;
+
+      const belts = activeLayer === 1 ? planet.beltsL1 : planet.beltsL0;
+      if (belts[hexKey]) {
+        synth.playClick();
+        set({ selectedTool: 'belt', beltDir: belts[hexKey].dir });
+        return;
+      }
+      const bid = activeLayer === 1 ? tile.upperBuildingId : tile.buildingId;
+      if (!bid) return;
+      const b = planet.buildings[bid];
+      if (b && b.type !== 'core') {
+        synth.playClick();
+        set({ selectedTool: b.type });
+      }
+    },
+
+    upgradeAtHex: (hexKey, layer) => {
+      const { game, activeLayer, notify } = get();
+      const res = upgradeAt(game, hexKey, layer ?? activeLayer);
+      if (res.ok) {
+        synth.playBuild();
+        notify('原地升阶成功', 'success');
+        triggerAutoSave();
+      } else if (res.reason) {
         synth.playError();
-        notify(res.reason ?? '磁轨连接失败', 'warning');
+        notify(res.reason, 'warning');
       }
       set((s) => ({ tickVersion: s.tickVersion + 1 }));
-      return;
-    }
+    },
 
-    // Placing a building
-    const bType = selectedTool as BuildingType;
-    if (tile.buildingId) {
-      // Friendly UX: clicking existing building while in build mode selects it for inspection!
-      set({ selectedHexKey: hexKey });
-      return;
-    }
-    const res = placeBuilding(game, hexKey, bType, pushVisualEvent);
-    if (res.ok) {
-      synth.playPlace();
-      set({ selectedHexKey: hexKey });
-      saveCampaign(game);
-    } else {
-      synth.playError();
-      notify(res.reason ?? '无法建造', 'warning');
-    }
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  handleHexRightClick: (hexKey) => {
-    const { game, selectedTool, railStartHex, notify } = get();
-    if (railStartHex) {
-      set({ railStartHex: null });
-      return;
-    }
-    if (selectedTool !== 'select') {
-      set({ selectedTool: 'select' });
-      return;
-    }
-    // Right-click in select mode directly demolishes (100% refund!)
-    const res = demolishAt(game, hexKey, pushVisualEvent);
-    if (res.ok) {
-      synth.playDemolish();
-      if (get().selectedHexKey === hexKey) set({ selectedHexKey: null });
-      saveCampaign(game);
-    } else if (res.reason && res.reason !== '无可拆除目标') {
-      notify(res.reason, 'warning');
-    }
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  handleEyedropper: (hexKey) => {
-    const { game } = get();
-    const planet = game.planets[game.activePlanetId];
-    const bid = planet?.tiles[hexKey]?.buildingId;
-    if (!bid) return;
-    const b = planet.buildings[bid];
-    if (!b || b.type === 'core') return;
-    synth.playClick();
-    set({ selectedTool: b.type });
-  },
-
-  changeRecipe: (buildingId, recipeId) => {
-    const g = get().game;
-    setBuildingRecipe(g, buildingId, recipeId);
-    synth.playClick();
-    saveCampaign(g);
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  updateLogisticsSlot: (buildingId, slotIndex, item, mode) => {
-    const g = get().game;
-    setLogisticsSlot(g, buildingId, slotIndex, item, mode);
-    synth.playClick();
-    saveCampaign(g);
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  flipRayMode: (buildingId) => {
-    const { game, notify } = get();
-    const res = toggleRayReceiverMode(game, buildingId);
-    if (!res.ok) {
-      synth.playError();
-      notify(res.reason ?? '切换失败', 'warning');
-    } else {
-      synth.playClick();
-      saveCampaign(game);
-    }
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  flipDepotUpload: (buildingId) => {
-    const g = get().game;
-    toggleDepotUpload(g, buildingId);
-    synth.playClick();
-    saveCampaign(g);
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  deleteRail: (railId) => {
-    const g = get().game;
-    removeMagRail(g, railId);
-    synth.playDemolish();
-    saveCampaign(g);
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  extractCore: () => {
-    const { game, notify } = get();
-    const res = manualCoreExtract(game);
-    if (res.ok) {
-      synth.playPlace();
-      notify('应急开采：+6 铁块, +4 铜块', 'success');
-    }
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  chooseTech: (techId) => {
-    const { game, notify } = get();
-    const res = selectActiveTech(game, techId);
-    if (res.ok) {
-      synth.playClick();
-      if (techId) notify(`已切换研究目标：${TECHS[techId].name}`, 'info');
-      saveCampaign(game);
-    } else if (res.reason) {
-      synth.playError();
-      notify(res.reason, 'warning');
-    }
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  changePlanet: (planetId) => {
-    const { game, notify } = get();
-    const res = switchPlanet(game, planetId);
-    if (res.ok) {
-      synth.playClick();
-      set({ selectedHexKey: null, railStartHex: null });
-      get().requestResetCamera();
-      saveCampaign(game);
-    } else if (res.reason) {
-      synth.playError();
-      notify(res.reason, 'warning');
-    }
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  applyDemoStarter: () => {
-    const { game, notify } = get();
-    const res = loadDemoStarterFactory(game);
-    if (res.ok) {
-      synth.playTechUnlock();
-      notify('已部署母星示范产线（邻接自动流转 + 燃煤发电）', 'success');
-      saveCampaign(game);
-      get().requestResetCamera();
-    } else if (res.reason) {
-      notify(res.reason, 'warning');
-    }
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-
-  startChallenge: (challengeId) => {
-    const { game, campaignBackup } = get();
-    const backup = game.mode === 'campaign' ? game : campaignBackup;
-    if (backup && backup.mode === 'campaign') {
-      saveCampaign(backup);
-    }
-    const ranks = backup?.challengeBestRanks ?? loadChallengeRanks();
-    const chState = createChallengeState(challengeId, ranks);
-    synth.playClick();
-    set({
-      campaignBackup: backup ?? null,
-      game: chState,
-      selectedTool: 'select',
-      selectedHexKey: null,
-      railStartHex: null,
-      activeModal: 'none',
-    });
-    get().requestResetCamera();
-  },
-
-  exitChallengeToCampaign: () => {
-    const { campaignBackup, game } = get();
-    const nextCampaign =
-      campaignBackup ??
-      loadCampaign()?.state ??
-      createInitialCampaignState();
-    nextCampaign.challengeBestRanks = {
-      ...nextCampaign.challengeBestRanks,
-      ...game.challengeBestRanks,
-    };
-    saveChallengeRanks(nextCampaign.challengeBestRanks);
-    saveCampaign(nextCampaign);
-    synth.playClick();
-    set({
-      game: cloneStateShallow(nextCampaign),
-      campaignBackup: null,
-      selectedTool: 'select',
-      selectedHexKey: null,
-      railStartHex: null,
-      activeModal: 'none',
-    });
-    get().requestResetCamera();
-  },
-
-  restartCurrentChallenge: () => {
-    const { game } = get();
-    if (game.mode !== 'challenge' || !game.challenge) return;
-    const next = createChallengeState(game.challenge.challengeId, game.challengeBestRanks);
-    synth.playClick();
-    set({
-      game: next,
-      selectedHexKey: null,
-      railStartHex: null,
-    });
-  },
-
-  newCampaignGame: () => {
-    clearCampaignSave();
-    const ranks = loadChallengeRanks();
-    const fresh = createInitialCampaignState();
-    fresh.challengeBestRanks = ranks;
-    saveCampaign(fresh);
-    synth.playClick();
-    set({
-      game: fresh,
-      campaignBackup: null,
-      selectedTool: 'select',
-      selectedHexKey: null,
-      railStartHex: null,
-      activeModal: 'none',
-      offlineReport: null,
-    });
-    get().requestResetCamera();
-  },
-
-  saveNow: () => {
-    const { game, notify } = get();
-    if (game.mode !== 'campaign') {
-      notify('挑战模式不覆盖主线存档', 'info');
-      return;
-    }
-    saveCampaign(game);
-    synth.playClick();
-    notify('主线进度已保存至本地浏览器', 'success');
-  },
-
-  importCampaignJson: (raw) => {
-    const { notify } = get();
-    const parsed = parseSaveJson(raw);
-    if (!parsed) {
-      synth.playError();
-      notify('存档 JSON 格式无效', 'warning');
-      return false;
-    }
-    saveCampaign(parsed);
-    synth.playTechUnlock();
-    set({
-      game: parsed,
-      campaignBackup: null,
-      selectedHexKey: null,
-      railStartHex: null,
-      activeModal: 'none',
-    });
-    get().requestResetCamera();
-    notify('已成功导入存档', 'success');
-    return true;
-  },
-
-  tick: (dtSec) => {
-    const { game, notify } = get();
-    if (game.speed === 0) return;
-
-    const scaledDt = dtSec * game.speed;
-    const unlockedNow: TechId[] = [];
-    const prevMilestones = game.completedMilestones.length;
-    const prevChDone = game.challenge?.completed ?? false;
-    const prevVictory = game.victoryAchieved;
-
-    stepSimulation(
-      game,
-      scaledDt,
-      (ev) => {
-        pushVisualEvent(ev);
-        if (ev.planetId === game.activePlanetId) {
-          const now = performance.now();
-          if (ev.kind === 'launch_sail' && now - lastLaunchSound > 350) {
-            lastLaunchSound = now;
-            synth.playLaunchSail();
-          } else if (ev.kind === 'launch_rocket') {
-            synth.playLaunchRocket();
-          }
-        }
-      },
-      unlockedNow
-    );
-
-    if (unlockedNow.length > 0) {
-      synth.playTechUnlock();
-      for (const tid of unlockedNow) {
-        notify(`科技完成：${TECHS[tid].name}`, 'success');
+    changeRecipe: (buildingId, recipeId) => {
+      const { game } = get();
+      const res = setBuildingRecipe(game, buildingId, recipeId);
+      if (res.ok) {
+        synth.playClick();
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
       }
-      saveCampaign(game);
-    }
+    },
 
-    if (game.completedMilestones.length > prevMilestones) {
-      synth.playPlace();
-      notify('里程碑完成！已发放物资奖励', 'success');
-    }
+    flipLiftDir: (buildingId) => {
+      const { game } = get();
+      const res = toggleLiftDirection(game, buildingId);
+      if (res.ok) {
+        synth.playClick();
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      }
+    },
 
-    if (!prevVictory && game.victoryAchieved) {
-      synth.playVictory();
-      notify('星环工程完成！已解锁无尽超频模式', 'success');
-      saveCampaign(game);
-    }
+    setSplitterFilter: (buildingId, item) => {
+      const { game } = get();
+      const planet = game.planets[game.activePlanetId];
+      const b = planet?.buildings[buildingId];
+      if (!b) return;
+      b.filterItem = item;
+      synth.playClick();
+      triggerAutoSave();
+      set((s) => ({ tickVersion: s.tickVersion + 1 }));
+    },
 
-    if (!prevChDone && game.challenge?.completed) {
-      synth.playVictory();
-      saveChallengeRanks(game.challengeBestRanks);
-      const def = CHALLENGES.find((c) => c.id === game.challenge!.challengeId);
-      notify(`挑战完成「${def?.name ?? ''}」— 评级 ${game.challenge.rank}`, 'success');
-    }
+    updateLogisticsSlot: (buildingId, slotIndex, item, mode) => {
+      const { game } = get();
+      const res = setLogisticsSlot(game, buildingId, slotIndex, item, mode);
+      if (res.ok) {
+        synth.playClick();
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      }
+    },
 
-    set((s) => ({ tickVersion: s.tickVersion + 1 }));
-  },
-}));
+    flipRayMode: (buildingId) => {
+      const { game, notify } = get();
+      const res = toggleRayReceiverMode(game, buildingId);
+      if (res.ok) {
+        synth.playClick();
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        synth.playError();
+        notify(res.reason, 'warning');
+      }
+    },
+
+    flipDepotUpload: (buildingId) => {
+      const { game } = get();
+      const res = toggleDepotUpload(game, buildingId);
+      if (res.ok) {
+        synth.playClick();
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      }
+    },
+
+    extractCore: () => {
+      const { game, notify } = get();
+      const res = manualCoreExtract(game);
+      if (res.ok) {
+        synth.playClick();
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        notify(res.reason, 'warning');
+      }
+    },
+
+    chooseTech: (techId) => {
+      const { game, notify } = get();
+      const res = selectActiveTech(game, techId);
+      if (res.ok) {
+        synth.playClick();
+        if (techId) notify(`开始研发：${TECHS[techId].name}`, 'info');
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        synth.playError();
+        notify(res.reason, 'warning');
+      }
+    },
+
+    changePlanet: (planetId) => {
+      const { game, notify } = get();
+      const res = switchPlanet(game, planetId);
+      if (res.ok) {
+        synth.playClick();
+        set((s) => ({
+          selectedHexKey: null,
+          selectedSectorId: null,
+          cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' },
+          tickVersion: s.tickVersion + 1,
+        }));
+        triggerAutoSave();
+      } else if (res.reason) {
+        synth.playError();
+        notify(res.reason, 'warning');
+      }
+    },
+
+    applyDemoStarter: () => {
+      const { game, notify } = get();
+      const res = loadDemoStarterFactory(game);
+      if (res.ok) {
+        synth.playTech();
+        notify('已一键部署立体示范产线（含 L1 跨湖高架传送带 → ERP 出货站）！', 'success');
+        triggerAutoSave();
+        set((s) => ({
+          selectedHexKey: null,
+          selectedSectorId: null,
+          cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' },
+          tickVersion: s.tickVersion + 1,
+        }));
+      } else if (res.reason) {
+        notify(res.reason, 'warning');
+      }
+    },
+
+    unlockSectorById: (sectorId) => {
+      const { game, notify } = get();
+      const planet = game.planets[game.activePlanetId];
+      const sec = planet?.sectors[sectorId];
+      const res = unlockSector(game, sectorId);
+      if (res.ok) {
+        synth.playTech();
+        notify(`工业扇区「${sec?.name ?? sectorId}」已划拨开放！`, 'success');
+        set({ selectedSectorId: null });
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        synth.playError();
+        notify(res.reason, 'warning');
+      }
+    },
+
+    acceptErpOrder: (orderId) => {
+      const { game, notify } = get();
+      const res = acceptOrder(game, orderId);
+      if (res.ok) {
+        synth.playClick();
+        notify('已承接 ERP 生产订单', 'info');
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        notify(res.reason, 'warning');
+      }
+    },
+
+    declineErpOrder: (orderId) => {
+      const { game, notify } = get();
+      const res = declineOrder(game, orderId);
+      if (res.ok) {
+        synth.playClick();
+        notify('已跳过该订单并刷新客源池', 'info');
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        notify(res.reason, 'warning');
+      }
+    },
+
+    deliverErpOrder: (orderId) => {
+      const { game, notify } = get();
+      const prevHistLen = game.orderHistory.length;
+      const res = deliverOrderFromStockpile(game, orderId);
+      if (res.ok) {
+        if (game.orderHistory.length > prevHistLen) {
+          synth.playTech();
+          notify('ERP 客户订单交付完成，信用点 (CR) 已到账！', 'success');
+        } else {
+          synth.playBuild();
+          notify('已从 WMS 库存发运部分物资至订单', 'info');
+        }
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        synth.playError();
+        notify(res.reason, 'warning');
+      }
+    },
+
+    emergencyBuy: (item, qty = 10) => {
+      const { game, notify } = get();
+      const res = emergencyBuyItem(game, item, qty);
+      if (res.ok) {
+        synth.playBuild();
+        notify(`已应急空运采购 ${qty} ${ITEMS[item].name} 至 WMS 仓库`, 'success');
+        triggerAutoSave();
+        set((s) => ({ tickVersion: s.tickVersion + 1 }));
+      } else if (res.reason) {
+        synth.playError();
+        notify(res.reason, 'warning');
+      }
+    },
+
+    updateSafetyStock: (item, minQty) => {
+      const { game } = get();
+      setSafetyThreshold(game, item, minQty);
+      triggerAutoSave();
+      set((s) => ({ tickVersion: s.tickVersion + 1 }));
+    },
+
+    startChallenge: (challengeId) => {
+      const { game } = get();
+      let backup = get().campaignBackup;
+      if (game.mode === 'campaign') {
+        backup = game;
+        void saveManager.flushNow(game);
+      }
+      const chState = createChallengeState(challengeId);
+      chState.challengeBestRanks = { ...(backup?.challengeBestRanks ?? game.challengeBestRanks) };
+      synth.playTech();
+      set((s) => ({
+        game: chState,
+        campaignBackup: backup,
+        selectedTool: 'select',
+        selectedHexKey: null,
+        selectedSectorId: null,
+        activeModal: 'none',
+        activeDrawer: 'none',
+        cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' },
+        tickVersion: s.tickVersion + 1,
+      }));
+    },
+
+    exitChallengeToCampaign: () => {
+      const { campaignBackup, game } = get();
+      const target = campaignBackup ?? createInitialCampaignState();
+      target.challengeBestRanks = { ...target.challengeBestRanks, ...game.challengeBestRanks };
+      synth.playClick();
+      set((s) => ({
+        game: target,
+        campaignBackup: null,
+        selectedTool: 'select',
+        selectedHexKey: null,
+        selectedSectorId: null,
+        activeModal: 'none',
+        cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' },
+        tickVersion: s.tickVersion + 1,
+      }));
+      triggerAutoSave();
+    },
+
+    restartCurrentChallenge: () => {
+      const { game } = get();
+      if (game.mode !== 'challenge' || !game.challenge) return;
+      get().startChallenge(game.challenge.challengeId);
+    },
+
+    newCampaignGame: async () => {
+      const cur = get().game;
+      await saveManager.idb.createRollbackSnapshot(cur, '重置新档前自动备份');
+      const fresh = createInitialCampaignState();
+      fresh.challengeBestRanks = { ...cur.challengeBestRanks };
+      await saveManager.flushNow(fresh);
+      const slots = await saveManager.listLocalSlots();
+      synth.playClick();
+      set((s) => ({
+        game: fresh,
+        campaignBackup: null,
+        localSlots: slots,
+        selectedTool: 'select',
+        selectedHexKey: null,
+        selectedSectorId: null,
+        activeModal: 'none',
+        activeDrawer: 'none',
+        cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' },
+        tickVersion: s.tickVersion + 1,
+      }));
+      get().notify('已开启全新主线（旧存档已自动保留在回滚快照中）', 'info');
+    },
+
+    saveNow: async () => {
+      const { game, notify } = get();
+      if (game.mode !== 'campaign') {
+        notify('挑战关卡不覆盖主线自动存档', 'info');
+        return;
+      }
+      const ok = await saveManager.flushNow(game);
+      await get().refreshLocalSlots();
+      if (ok) {
+        synth.playClick();
+        notify('已立即同步写入本地 IndexedDB', 'success');
+      } else {
+        notify('当前标签页未持有写入锁，请先点击「接管写入锁」', 'warning');
+      }
+    },
+
+    saveToManualSlot: async (slotIndex, label) => {
+      const { game, notify } = get();
+      await saveManager.saveManualSlot(slotIndex, game, label);
+      await get().refreshLocalSlots();
+      synth.playBuild();
+      notify(`已保存至手动槽位 #${slotIndex}`, 'success');
+    },
+
+    loadFromSlot: async (slotId) => {
+      const { game, notify } = get();
+      const loaded = await saveManager.loadSlotWithRollback(slotId, game);
+      if (!loaded) {
+        notify('读取该槽位失败', 'warning');
+        return;
+      }
+      await get().refreshLocalSlots();
+      synth.playTech();
+      set((s) => ({
+        game: loaded,
+        campaignBackup: null,
+        selectedHexKey: null,
+        selectedSectorId: null,
+        cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' },
+        tickVersion: s.tickVersion + 1,
+      }));
+      notify('存档读取成功（覆盖前已自动创建回滚快照）', 'success');
+    },
+
+    deleteLocalSlot: async (slotId) => {
+      await saveManager.idb.deleteSlot(slotId);
+      await get().refreshLocalSlots();
+      synth.playClick();
+      get().notify('已删除该本地槽位/快照', 'info');
+    },
+
+    exportSaveCode: async () => {
+      return encodeSaveCode(get().game);
+    },
+
+    importSaveCode: async (raw) => {
+      const { game, notify } = get();
+      const res = await saveManager.importSaveCodeWithRollback(raw, game);
+      if (!res.state) {
+        synth.playError();
+        notify(res.error ?? '存档码解析失败', 'warning');
+        return false;
+      }
+      await get().refreshLocalSlots();
+      synth.playTech();
+      set((s) => ({
+        game: res.state!,
+        campaignBackup: null,
+        selectedHexKey: null,
+        selectedSectorId: null,
+        cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' },
+        tickVersion: s.tickVersion + 1,
+      }));
+      notify('存档码导入成功（覆盖前已自动留存回滚快照）', 'success');
+      return true;
+    },
+
+    updateGistConfig: (patch) => {
+      const next = saveManager.updateGistConfig(patch);
+      set({ gistConfig: next });
+    },
+
+    uploadGistNow: async () => {
+      const { game, notify } = get();
+      set({ gistBusy: true });
+      try {
+        await saveManager.uploadToGist(game);
+        set({ gistConfig: saveManager.getGistConfig(), gistBusy: false });
+        synth.playTech();
+        notify('已成功上传至你的 GitHub 私有 Gist！', 'success');
+      } catch (err) {
+        set({ gistBusy: false });
+        synth.playError();
+        notify(err instanceof Error ? err.message : 'GitHub Gist 上传失败', 'warning');
+      }
+    },
+
+    downloadGistNow: async () => {
+      const { game, notify } = get();
+      set({ gistBusy: true });
+      try {
+        const remote = await saveManager.downloadFromGistWithRollback(game);
+        await get().refreshLocalSlots();
+        set((s) => ({
+          game: remote,
+          campaignBackup: null,
+          gistConfig: saveManager.getGistConfig(),
+          gistBusy: false,
+          selectedHexKey: null,
+          selectedSectorId: null,
+          cameraRequest: { seq: s.cameraRequest.seq + 1, target: 'center' },
+          tickVersion: s.tickVersion + 1,
+        }));
+        synth.playTech();
+        notify('已从 GitHub Gist 拉取云端存档（旧进度已自动备份为回滚快照）', 'success');
+      } catch (err) {
+        set({ gistBusy: false });
+        synth.playError();
+        notify(err instanceof Error ? err.message : 'GitHub Gist 拉取失败', 'warning');
+      }
+    },
+
+    tick: (dtSec) => {
+      const { game, notify } = get();
+      if (game.speed === 0) return;
+
+      const prevMilestones = game.completedMilestones.length;
+      const prevTechs = game.unlockedTechs.length;
+      const prevOrderHist = game.orderHistory.length;
+      const prevVictory = game.victoryAchieved;
+      const prevChallengeDone = game.challenge?.completed ?? false;
+
+      const simDt = dtSec * game.speed;
+      stepSimulation(game, simDt, (e) => {
+        pushVisualEvent(e);
+        if ((e.kind === 'launch_sail' || e.kind === 'launch_rocket') && Date.now() - lastLaunchSound > 700) {
+          lastLaunchSound = Date.now();
+          synth.playLaunch();
+        }
+      });
+
+      if (game.unlockedTechs.length > prevTechs) {
+        const newest = game.unlockedTechs[game.unlockedTechs.length - 1];
+        synth.playTech();
+        notify(`科技突破：${TECHS[newest].name}`, 'success');
+        triggerAutoSave();
+      }
+      if (game.completedMilestones.length > prevMilestones) {
+        synth.playMilestone();
+        notify('主线里程碑已达成，奖励物资与 CR 已入账！', 'success');
+        triggerAutoSave();
+      }
+      if (game.orderHistory.length > prevOrderHist) {
+        const latest = game.orderHistory[game.orderHistory.length - 1];
+        if (latest.outcome === 'completed') {
+          synth.playMilestone();
+          notify(`ERP 订单 ${latest.code} 交付完成！+${latest.rewardCR} CR`, 'success');
+        } else {
+          notify(`ERP 急单 ${latest.code} 已超时（已刷新新订单）`, 'warning');
+        }
+        triggerAutoSave();
+      }
+      if (!prevVictory && game.victoryAchieved) {
+        synth.playMilestone();
+        notify('戴森壳层 100% 竣工 & 宇宙矩阵稳定产出 — 恭喜通关！', 'success');
+        triggerAutoSave();
+      }
+      if (!prevChallengeDone && game.challenge?.completed) {
+        const ch = CHALLENGES.find((c) => c.id === game.challenge?.challengeId);
+        synth.playMilestone();
+        notify(`挑战通关「${ch?.name ?? ''}」— 评级 ${game.challenge.rank}！`, 'success');
+      }
+
+      set((s) => ({ tickVersion: s.tickVersion + 1 }));
+    },
+  };
+});

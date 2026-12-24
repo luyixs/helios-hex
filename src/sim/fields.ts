@@ -1,4 +1,4 @@
-import { BUILDINGS, ITEMS } from './catalog';
+import { BUILDINGS, ITEMS, TIER_SPEED_MULT } from './catalog';
 import { hexDistanceKeys, neighborKeys } from './hex';
 import type {
   BuildingInstance,
@@ -12,17 +12,22 @@ import type {
 export const POWER_PROVIDERS = new Set<BuildingType>([
   'core',
   'power_pylon',
+  'substation',
   'wind_turbine',
   'thermal_gen',
   'solar_panel',
+  'geothermal_gen',
+  'battery_bank',
   'ray_receiver',
 ]);
 
 export const HEAT_EMITTERS = new Set<BuildingType>([
   'smelter',
   'assembler',
+  'flex_cell',
   'chem_plant',
   'thermal_gen',
+  'geothermal_gen',
   'rocket_silo',
 ]);
 
@@ -30,6 +35,7 @@ export const BEACON_TARGETS = new Set<BuildingType>([
   'miner',
   'smelter',
   'assembler',
+  'flex_cell',
   'chem_plant',
   'lab',
   'rail_ejector',
@@ -45,13 +51,15 @@ export function emptyModifiers(): BuildingModifiers {
     heat: 0,
     overheated: false,
     speedMult: 1,
-    outputMult: 1,
+    qualityScore: 0.92,
     beaconCount: 0,
     adjacentSameVeins: 0,
     adjacentLabs: 0,
     adjacentWater: false,
     adjacentWinds: 0,
     radiatorCooling: 0,
+    hasQC: false,
+    hasMaint: false,
     details: [],
   };
 }
@@ -85,7 +93,6 @@ export function computePoweredHexSet(planet: PlanetState): Set<string> {
     }
   }
 
-  // Mark every tile covered by any connected provider
   for (const pid of connectedProviders) {
     const p = planet.buildings[pid];
     if (!p) continue;
@@ -144,6 +151,7 @@ function computeBuildingModifiers(
   const nKeys = neighborKeys(hexKey);
   const details: ModifierDetail[] = [];
 
+  const tier = existing?.tier ?? 1;
   const powered = poweredHexes.has(hexKey);
   let adjacentWater = false;
   let adjacentWinds = 0;
@@ -179,24 +187,44 @@ function computeBuildingModifiers(
     }
   }
 
+  // Range-based QMS & Maint coverage
+  let hasQC = false;
+  let hasMaint = false;
+  for (const b of Object.values(planet.buildings)) {
+    if (b.type === 'qc_station' && hexDistanceKeys(b.hexKey, hexKey) <= 2) {
+      hasQC = true;
+    } else if (b.type === 'maint_bay' && hexDistanceKeys(b.hexKey, hexKey) <= 3) {
+      hasMaint = true;
+    }
+  }
+
   let heat = 0;
   if (HEAT_EMITTERS.has(type) || BEACON_TARGETS.has(type)) {
     const rawHeat = def.baseHeat + (HEAT_EMITTERS.has(type) ? neighborHeat : beaconCount);
     const waterCool = adjacentWater ? 2 : 0;
-    heat = Math.max(0, rawHeat - waterCool - radiatorCooling);
+    const maintCool = hasMaint ? 1 : 0;
+    heat = Math.max(0, rawHeat - waterCool - radiatorCooling - maintCool);
   }
   const overheated = heat >= 3 && HEAT_EMITTERS.has(type);
 
-  let speedMult = 1;
+  let speedMult = TIER_SPEED_MULT[tier];
+  if (tier > 1) {
+    details.push({
+      label: `设备升阶 Mk.${tier === 2 ? 'II' : 'III'}`,
+      deltaText: `×${TIER_SPEED_MULT[tier].toFixed(2)}`,
+      positive: true,
+    });
+  }
+
   let powerSupplyMW = 0;
-  const powerDemandMW = def.powerDemandMW;
+  const powerDemandMW = def.powerDemandMW * (tier === 1 ? 1 : tier === 2 ? 1.55 : 2.3);
 
   // Power Generation modifiers
   if (type === 'core') {
-    powerSupplyMW = def.powerGenMW ?? 12;
+    powerSupplyMW = def.powerGenMW ?? 18;
     details.push({ label: '核心反应堆', deltaText: `+${powerSupplyMW.toFixed(0)} MW`, positive: true });
   } else if (type === 'wind_turbine') {
-    let gen = (def.powerGenMW ?? 8) * planet.windMult;
+    let gen = (def.powerGenMW ?? 10) * planet.windMult;
     if (tile?.terrain === 'wind') {
       gen *= 1.5;
       details.push({ label: '高风速带', deltaText: '+50%', positive: true });
@@ -212,7 +240,7 @@ function computeBuildingModifiers(
     }
     powerSupplyMW = gen;
   } else if (type === 'solar_panel') {
-    let gen = (def.powerGenMW ?? 14) * planet.solarMult;
+    let gen = (def.powerGenMW ?? 16) * planet.solarMult;
     if (planet.solarMult !== 1) {
       details.push({
         label: '行星光照',
@@ -225,6 +253,9 @@ function computeBuildingModifiers(
       details.push({ label: '赤道光照带', deltaText: '+60%', positive: true });
     }
     powerSupplyMW = gen;
+  } else if (type === 'geothermal_gen') {
+    powerSupplyMW = def.powerGenMW ?? 28;
+    details.push({ label: '裂谷地热基荷', deltaText: '+28 MW', positive: true });
   } else if (type === 'thermal_gen') {
     const fuelItem = existing?.currentFuelItem ?? 'coal';
     const baseMW = ITEMS[fuelItem]?.fuelMW ?? 24;
@@ -233,7 +264,7 @@ function computeBuildingModifiers(
       gen *= 1.25;
       details.push({ label: '水域冷却增效', deltaText: '+25%', positive: true });
     }
-    powerSupplyMW = existing && existing.fuelEnergyLeft > 0 ? gen : gen;
+    powerSupplyMW = gen;
   } else if (type === 'ray_receiver') {
     if (!existing || existing.rayMode === 'power') {
       let maxDraw = 60 * planet.solarMult;
@@ -251,14 +282,14 @@ function computeBuildingModifiers(
   if (type === 'miner') {
     if (adjacentSameVeins > 0) {
       const veinBonus = 0.35 * adjacentSameVeins;
-      speedMult += veinBonus;
+      speedMult *= 1 + veinBonus;
       details.push({
         label: `富矿集群 ×${adjacentSameVeins}`,
         deltaText: `+${Math.round(veinBonus * 100)}%`,
         positive: true,
       });
     }
-    if (state.unlockedTechs.includes('high_speed_rail')) {
+    if (state.unlockedTechs.includes('high_speed_belt')) {
       speedMult *= 1.25;
       details.push({ label: '高速采矿科技', deltaText: '+25%', positive: true });
     }
@@ -269,14 +300,19 @@ function computeBuildingModifiers(
     }
   }
 
+  if (type === 'flex_cell') {
+    speedMult *= 1.15;
+    details.push({ label: 'MES 柔性直驱', deltaText: '+15%', positive: true });
+  }
+
   if (type === 'chem_plant' && adjacentWater) {
-    speedMult += 0.35;
+    speedMult *= 1.35;
     details.push({ label: '邻水精炼', deltaText: '+35%', positive: true });
   }
 
   if (type === 'lab' && adjacentLabs > 0) {
     const labBonus = Math.min(0.45, 0.15 * adjacentLabs);
-    speedMult += labBonus;
+    speedMult *= 1 + labBonus;
     details.push({
       label: `阵列协同 ×${Math.min(3, adjacentLabs)}`,
       deltaText: `+${Math.round(labBonus * 100)}%`,
@@ -307,6 +343,7 @@ function computeBuildingModifiers(
   if (
     type === 'smelter' ||
     type === 'assembler' ||
+    type === 'flex_cell' ||
     type === 'chem_plant' ||
     type === 'lab' ||
     type === 'rail_ejector' ||
@@ -334,10 +371,24 @@ function computeBuildingModifiers(
     if (radiatorCooling > 0) {
       details.push({ label: '散热塔冷却', deltaText: `-${radiatorCooling} 热负荷`, positive: true });
     }
+    if (hasMaint) {
+      details.push({ label: '运维站巡检', deltaText: '-1 热负荷', positive: true });
+    }
     if (overheated) {
       speedMult *= 0.7;
       details.push({ label: `过热 (${heat})`, deltaText: '速度 -30%', positive: false });
     }
+  }
+
+  let qualityScore = 0.92;
+  if (hasQC) {
+    qualityScore = 0.99;
+    details.push({ label: 'QMS 质检覆盖', deltaText: '良率 99%', positive: true });
+  } else if (hasMaint) {
+    qualityScore = 0.96;
+  }
+  if (overheated) {
+    qualityScore = Math.max(0.75, qualityScore - 0.12);
   }
 
   if (!powered && type !== 'core' && !POWER_PROVIDERS.has(type)) {
@@ -351,28 +402,29 @@ function computeBuildingModifiers(
     heat,
     overheated,
     speedMult,
-    outputMult: 1,
+    qualityScore,
     beaconCount,
     adjacentSameVeins,
     adjacentLabs,
     adjacentWater,
     adjacentWinds,
     radiatorCooling,
+    hasQC,
+    hasMaint,
     details,
   };
 }
 
-export function recomputePlanetFields(planet: PlanetState, state: Pick<GameState, 'unlockedTechs' | 'infiniteLevels'>): void {
+export function recomputePlanetFields(
+  planet: PlanetState,
+  state: Pick<GameState, 'unlockedTechs' | 'infiniteLevels'>
+): void {
   const poweredHexes = computePoweredHexSet(planet);
   for (const b of Object.values(planet.buildings)) {
     b.modifiers = computeBuildingModifiers(planet, b.hexKey, b.type, poweredHexes, state, b);
   }
 }
 
-/**
- * Pure preview of what modifiers a building would receive if placed at `hexKey`,
- * used by the Canvas hover ghost to show live "+50%", "-25%", "过热" badges before committing.
- */
 export function previewPlacementModifiers(
   planet: PlanetState,
   hexKey: string,
@@ -380,7 +432,6 @@ export function previewPlacementModifiers(
   state: Pick<GameState, 'unlockedTechs' | 'infiniteLevels'>
 ): BuildingModifiers {
   const poweredHexes = computePoweredHexSet(planet);
-  // If placing a power provider within range of a powered hex, treat it as powered
   if (POWER_PROVIDERS.has(type) && !poweredHexes.has(hexKey)) {
     const myR = getProviderRadius(type);
     for (const b of Object.values(planet.buildings)) {
@@ -395,10 +446,11 @@ export function previewPlacementModifiers(
   return computeBuildingModifiers(planet, hexKey, type, poweredHexes, state);
 }
 
-/**
- * Estimates heat delta this building would impose on neighbors (used by hover ghost).
- */
-export function getPlacementHeatWarnings(planet: PlanetState, hexKey: string, type: BuildingType): string[] {
+export function getPlacementHeatWarnings(
+  planet: PlanetState,
+  hexKey: string,
+  type: BuildingType
+): string[] {
   if (!HEAT_EMITTERS.has(type) && type !== 'beacon') return [];
   const warnings: string[] = [];
   for (const nk of neighborKeys(hexKey)) {

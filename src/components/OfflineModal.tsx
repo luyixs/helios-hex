@@ -1,57 +1,51 @@
+import React from 'react';
 import { ITEMS } from '../sim/catalog';
 import type { ItemId } from '../sim/types';
 import { useGameStore } from '../store/useGameStore';
 
-export function OfflineModal() {
+export const OfflineModal: React.FC = () => {
   const report = useGameStore((s) => s.offlineReport);
   const dismissOfflineReport = useGameStore((s) => s.dismissOfflineReport);
+
   if (!report) return null;
 
-  const mins = Math.floor(report.elapsedRealSeconds / 60);
-  const simMins = (report.simulatedSeconds / 60).toFixed(1);
-  const entries = Object.entries(report.produced).filter(([, v]) => v && v > 0);
+  const producedEntries = Object.entries(report.produced)
+    .filter(([, v]) => (v ?? 0) >= 1)
+    .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
+    .slice(0, 8) as Array<[ItemId, number]>;
 
   return (
     <div className="modal-backdrop" onClick={dismissOfflineReport}>
-      <div className="modal-window" style={{ width: 'min(480px, 92vw)' }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal-panel" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>离线演化报告</h2>
+          <div className="modal-title">⏱️ 离线产线结算报告</div>
+          <button className="icon-btn" onClick={dismissOfflineReport}>
+            ✕
+          </button>
         </div>
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ fontSize: 12, color: '#94A3B8' }}>
-            离开时长约 <span className="mono">{mins}</span> 分钟，已按固定步长精准推演{' '}
-            <span className="mono">{simMins}</span> 分钟（上限 4 小时）。
+        <div className="modal-body">
+          <div className="erp-card-sub">
+            离线时长 {Math.round(report.elapsedRealSeconds / 60)} 分钟，已为你加速结算{' '}
+            {Math.round(report.simulatedSeconds)} 秒产线运行结果：
           </div>
-
-          {entries.length > 0 && (
-            <div className="kpi-box">
-              <div className="section-label">期间新增产出</div>
-              <div className="stock-grid">
-                {entries.slice(0, 10).map(([k, v]) => (
-                  <div key={k} className="stock-item">
-                    <span className="stock-label">
-                      <span className="dot" style={{ backgroundColor: ITEMS[k as ItemId].color }} />
-                      {ITEMS[k as ItemId].name}
-                    </span>
-                    <span className="mono">+{Math.floor(v!)}</span>
-                  </div>
-                ))}
-              </div>
+          {producedEntries.length > 0 && (
+            <div className="erp-card">
+              {producedEntries.map(([id, qty]) => (
+                <div key={id} className="erp-card-head">
+                  <span>
+                    <span className="item-swatch" style={{ background: ITEMS[id].color }} />
+                    {ITEMS[id].name}
+                  </span>
+                  <strong className="mono">+{Math.floor(qty)}</strong>
+                </div>
+              ))}
             </div>
           )}
-
-          {(report.sailsLaunched > 0 || report.rocketsLaunched > 0) && (
-            <div className="mod-row mono" style={{ fontSize: 12, color: '#FBBF24' }}>
-              <span>发射太阳帆 +{report.sailsLaunched}</span>
-              <span>发射火箭 +{report.rocketsLaunched}</span>
-            </div>
-          )}
-
-          <button className="action-btn primary" onClick={dismissOfflineReport}>
-            继续建设
+          <button className="btn btn-primary" onClick={dismissOfflineReport}>
+            确认并回到产线
           </button>
         </div>
       </div>
     </div>
   );
-}
+};

@@ -15,7 +15,8 @@ export type ItemId =
   | 'glass'
   | 'silicon_ingot'
   | 'titanium_ingot'
-  // Components (7)
+  // Components (8)
+  | 'gear'
   | 'circuit'
   | 'coil'
   | 'hydrogen'
@@ -51,29 +52,42 @@ export type OreType =
 
 export type TerrainType = 'ground' | 'water' | 'wind' | 'solar' | 'rift';
 
+export type LayerId = 0 | 1;
+export type ViewMode = '2d' | '2.5d';
+export type ThemeMode = 'light' | 'dark';
+
 export type BuildingType =
   | 'core'
   | 'miner'
   | 'depot'
+  | 'dispatch_dock'
   | 'wind_turbine'
   | 'thermal_gen'
   | 'solar_panel'
+  | 'geothermal_gen'
+  | 'battery_bank'
   | 'power_pylon'
+  | 'substation'
   | 'radiator'
   | 'smelter'
   | 'assembler'
   | 'chem_plant'
+  | 'flex_cell'
   | 'beacon'
-  | 'junction'
+  | 'qc_station'
+  | 'maint_bay'
+  | 'vertical_lift'
+  | 'splitter'
+  | 'merger'
   | 'logistics_tower'
   | 'lab'
   | 'rail_ejector'
   | 'rocket_silo'
   | 'ray_receiver';
 
-export type ToolId = BuildingType | 'rail' | 'foundation' | 'demolish' | 'select';
+export type ToolId = BuildingType | 'belt' | 'foundation' | 'upgrade' | 'demolish' | 'select';
 
-export type DockCategory = 'extract' | 'power' | 'production' | 'logistics' | 'dyson';
+export type DockCategory = 'logistics' | 'extract' | 'production' | 'power' | 'dyson';
 
 export type RecipeId =
   | 'iron_ingot'
@@ -85,6 +99,7 @@ export type RecipeId =
   | 'silicon_from_stone'
   | 'titanium_ingot'
   | 'titanium_alloy'
+  | 'gear'
   | 'circuit'
   | 'coil'
   | 'processor'
@@ -101,8 +116,9 @@ export type RecipeId =
 export type TechId =
   | 'fluid_chem'
   | 'solar_thermal'
+  | 'multi_layer_belt'
   | 'resonance_tech'
-  | 'high_speed_rail'
+  | 'high_speed_belt'
   | 'interstellar'
   | 'dyson_swarm'
   | 'dyson_shell'
@@ -154,14 +170,25 @@ export interface BuildingModifiers {
   heat: number;
   overheated: boolean;
   speedMult: number;
-  outputMult: number;
+  qualityScore: number; // 0.85..1.00 for ERP/QC orders
   beaconCount: number;
   adjacentSameVeins: number;
   adjacentLabs: number;
   adjacentWater: boolean;
   adjacentWinds: number;
   radiatorCooling: number;
+  hasQC: boolean;
+  hasMaint: boolean;
   details: ModifierDetail[];
+}
+
+export interface SectorDef {
+  id: string;
+  name: string;
+  subtitle: string;
+  unlockCostCR: number;
+  unlocked: boolean;
+  centerKey: string;
 }
 
 export interface HexTile {
@@ -170,15 +197,34 @@ export interface HexTile {
   r: number;
   terrain: TerrainType;
   ore: OreType | null;
-  buildingId: string | null;
+  sectorId: string;
+  buildingId: string | null; // L0 ground building (or spanning building like vertical_lift)
+  upperBuildingId: string | null; // L1 elevated building (splitter / merger)
+}
+
+export interface BeltNode {
+  hexKey: string;
+  layer: LayerId;
+  tier: 1 | 2 | 3;
+  dir: number; // 0..5 index into HEX_DIRS
+  filter: ItemId | null;
+  buffer: ItemCounts;
+  transferAccum: number;
+  lastItem: ItemId | null;
 }
 
 export interface BuildingInstance {
   id: string;
   type: BuildingType;
   hexKey: string;
+  layer: LayerId;
+  tier: 1 | 2 | 3;
   recipeId: RecipeId | null;
-  rotation: number; // 0..5 visual/preference
+  rotation: number; // 0..5 direction (used by splitter/merger/lift)
+  liftDirection: 'up' | 'down';
+  filterItem: ItemId | null; // used by splitter
+  safetyStockItem: ItemId | null; // WMS alert threshold on depot
+  safetyStockMin: number;
   progress: number; // 0..1
   inputBuffer: ItemCounts;
   outputBuffer: ItemCounts;
@@ -192,19 +238,39 @@ export interface BuildingInstance {
   modifiers: BuildingModifiers;
   lastProducedItem: ItemId | null;
   launchCooldown: number;
+  lineTag: string | null; // MES line group tag (e.g. "Line-A")
 }
 
-export interface MagRail {
+export type OrderKind = 'onboarding' | 'standard' | 'rush' | 'quality';
+export type OrderStatus = 'available' | 'active' | 'completed' | 'expired';
+
+export interface CustomerOrder {
   id: string;
-  fromBuildingId: string;
-  toBuildingId: string;
-  fromHex: string;
-  toHex: string;
-  path: string[]; // ordered hexKeys from source to target
-  itemFilter: ItemId | null;
-  transferAccum: number;
-  totalMoved: number;
-  activeFlow: number; // recent items/sec
+  code: string; // e.g. WO-001, PO-104
+  clientName: string;
+  title: string;
+  kind: OrderKind;
+  status: OrderStatus;
+  requirements: ItemCounts;
+  delivered: ItemCounts;
+  minQuality?: number; // e.g. 0.95 for quality orders
+  timeLimitSec: number | null;
+  timeRemainingSec: number | null;
+  rewardCR: number;
+  rewardRep: number;
+  rewardItems?: ItemCounts;
+  createdAtSim: number;
+}
+
+export interface OrderHistoryEntry {
+  id: string;
+  code: string;
+  clientName: string;
+  title: string;
+  kind: OrderKind;
+  outcome: 'completed' | 'expired';
+  rewardCR: number;
+  finishedAtSim: number;
 }
 
 export interface PlanetPowerStats {
@@ -214,6 +280,8 @@ export interface PlanetPowerStats {
   renewableMW: number;
   thermalMW: number;
   dysonDrawMW: number;
+  batteryStoredMJ: number;
+  batteryCapacityMJ: number;
   coverageCount: number;
   totalBuildings: number;
 }
@@ -229,9 +297,11 @@ export interface PlanetState {
   accentColor: string;
   biome: 'terra' | 'ignis' | 'helios';
   unlocked: boolean;
+  sectors: Record<string, SectorDef>;
   tiles: Record<string, HexTile>;
   buildings: Record<string, BuildingInstance>;
-  rails: MagRail[];
+  beltsL0: Record<string, BeltNode>;
+  beltsL1: Record<string, BeltNode>;
   power: PlanetPowerStats;
   manualExtractCooldown: number;
 }
@@ -240,7 +310,7 @@ export interface DysonState {
   sailsLaunched: number;
   sailsInOrbit: number;
   rocketsLaunched: number;
-  shellProgress: number; // 0..1 (reaches 1.0 at 50 rockets)
+  shellProgress: number; // 0..1
   sailPowerMW: number;
   shellPowerMW: number;
   totalPowerMW: number;
@@ -259,6 +329,7 @@ export interface MilestoneDef {
   title: string;
   description: string;
   reward: ItemCounts;
+  rewardCR?: number;
 }
 
 export interface ChallengeDef {
@@ -272,7 +343,7 @@ export interface ChallengeDef {
   sustainSec: number;
   requireNoOverheat?: boolean;
   requireStablePower?: boolean;
-  sRankMetric: 'buildings' | 'junctions';
+  sRankMetric: 'buildings' | 'belts';
   sRankThreshold: number;
   aRankThreshold: number;
   unlockedTechs: TechId[];
@@ -288,7 +359,7 @@ export interface ChallengeProgress {
   completed: boolean;
   rank: 'S' | 'A' | 'B' | null;
   buildingsUsed: number;
-  junctionsUsed: number;
+  beltsUsed: number;
   currentRatePerMin: number;
 }
 
@@ -300,13 +371,21 @@ export interface GameNotification {
 }
 
 export interface GameState {
-  version: number;
+  version: number; // v2
   mode: 'campaign' | 'challenge';
   simTime: number;
   speed: 0 | 1 | 2 | 4;
   activePlanetId: PlanetId;
   planets: Record<PlanetId, PlanetState>;
   stockpile: ItemCounts;
+  safetyThresholds: ItemCounts; // WMS safety stock alert lines
+  credits: number; // ERP industrial credits (CR)
+  reputation: number; // 0..100 enterprise reputation
+  orders: CustomerOrder[];
+  orderHistory: OrderHistoryEntry[]; // bounded max 50
+  nextOrderSeq: number;
+  orderSpawnTimer: number;
+  onboardingStep: number; // 0..4, 5 = completed/dismissed
   globalMatrices: Record<MatrixId, number>;
   totalProduced: ItemCounts;
   unlockedTechs: TechId[];
@@ -333,9 +412,15 @@ export type VisualEvent =
       planetId: PlanetId;
       fromHex: string;
       toHex: string;
+      layer: LayerId;
       item: ItemId;
-      railId?: string;
-      path?: string[];
+    }
+  | {
+      kind: 'lift';
+      planetId: PlanetId;
+      hexKey: string;
+      direction: 'up' | 'down';
+      item: ItemId;
     }
   | {
       kind: 'airlift';
@@ -387,8 +472,9 @@ export interface ItemDef {
   shortName: string;
   category: 'ore' | 'material' | 'component' | 'matrix' | 'dyson';
   color: string;
-  fuelValue?: number; // seconds-equivalent energy buffer
-  fuelMW?: number; // power generated when burned in thermal_gen
+  marketPriceCR: number; // base ERP market value for emergency buy/order pricing
+  fuelValue?: number;
+  fuelMW?: number;
 }
 
 export interface RecipeDef {
@@ -397,7 +483,7 @@ export interface RecipeDef {
   building: 'smelter' | 'assembler' | 'chem_plant' | 'lab';
   inputs: ItemCounts;
   outputs: ItemCounts;
-  duration: number; // seconds at 1x speed
+  duration: number;
   requiredTech?: TechId;
   accentColor: string;
 }
@@ -414,9 +500,10 @@ export interface BuildingDef {
   powerRadius?: number;
   baseHeat: number;
   requiredTech?: TechId;
-  placeOn?: 'ground_only' | 'ore_only' | 'any_buildable';
+  placeOn?: 'ground_only' | 'ore_only' | 'rift_only' | 'any_buildable';
+  allowedLayers?: LayerId[];
+  upgradableMaxTier?: 1 | 2 | 3;
   accentColor: string;
-  shortcut?: string;
 }
 
 export interface TechDef {

@@ -1,261 +1,235 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createMagRail,
+  acceptOrder,
+  deliverOrderFromStockpile,
   demolishAt,
+  emergencyBuyItem,
+  loadDemoStarterFactory,
+  paintBeltStroke,
+  placeBeltTile,
   placeBuilding,
-  selectActiveTech,
   setBuildingRecipe,
-  toggleRayReceiverMode,
+  toggleLiftDirection,
+  unlockSector,
+  upgradeAt,
 } from '../actions';
-import { BUILDINGS, TECHS } from '../catalog';
+import { BUILDINGS, buildBomTree, addStockpile } from '../catalog';
 import { stepSimulation } from '../engine';
-import { recomputePlanetFields } from '../fields';
-import { axialToPixel, findRailPath, hexKey, pixelToAxial } from '../hex';
+import { directionBetween, hexDistanceKeys, hexLineKeys, neighborKeys } from '../hex';
 import { createChallengeState, createInitialCampaignState } from '../planets';
+import { decodeSaveCode, encodeSaveCode, migrateToV2 } from '../storage';
 
-describe('Hex math & non-crossing rail routing', () => {
-  it('round-trips axialToPixel and pixelToAxial accurately', () => {
-    const size = 42;
-    for (let q = -6; q <= 6; q++) {
-      for (let r = -6; r <= 6; r++) {
-        const pt = axialToPixel(q, r, size);
-        const back = pixelToAxial(pt.x, pt.y, size);
-        expect(back).toEqual({ q, r });
-      }
-    }
+describe('HeliosHex v2.0 Simulation Core', () => {
+  it('computes hex distances, neighbors, directions, and belt drag line keys accurately', () => {
+    expect(hexDistanceKeys('0,0', '3,-2')).toBe(3);
+    expect(neighborKeys('0,0')).toHaveLength(6);
+    expect(directionBetween('0,0', '1,0')).toBe(0);
+    expect(directionBetween('0,0', '-1,0')).toBe(3);
+    const line = hexLineKeys('0,0', '3,0');
+    expect(line).toEqual(['0,0', '1,0', '2,0', '3,0']);
   });
 
-  it('prevents crossing rails unless passing through a junction', () => {
-    const state = createChallengeState('ch_blue_compact');
-    const p = state.planets[state.activePlanetId];
-
-    // Place 4 buildings forming a cross around (0,-1)
-    expect(placeBuilding(state, hexKey(-1, -1), 'depot').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(1, -1), 'depot').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(0, -2), 'depot').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(0, 0), 'depot').ok).toBe(false); // core is here
-
-    // Place another crossing pair around (-1, 1)
-    expect(placeBuilding(state, hexKey(-2, 1), 'depot').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(0, 1), 'depot').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(-1, 0), 'depot').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(-1, 2), 'depot').ok).toBe(true);
-
-    // First rail horizontal across (-1, 1)
-    expect(createMagRail(state, hexKey(-2, 1), hexKey(0, 1)).ok).toBe(true);
-    expect(p.rails.length).toBe(1);
-
-    // Second vertical rail trying to cross (-1, 1) must detour or fail if blocked
-    // Let's block side detours with rifts so only (-1, 1) is open
-    p.tiles[hexKey(-2, 0)].terrain = 'rift';
-    p.tiles[hexKey(0, 0)].terrain = 'rift'; // core remains at buildingId, block neighbors around (-1,1)
-    p.tiles[hexKey(-2, 2)].terrain = 'rift';
-    p.tiles[hexKey(0, 2)].terrain = 'rift';
-
-    const blocked = findRailPath(p, hexKey(-1, 0), hexKey(-1, 2));
-    expect(blocked.path).toBeNull();
-
-    // Remove the horizontal rail, place a junction at (-1, 1), now both cross!
-    demolishAt(state, hexKey(-1, 1));
-    expect(placeBuilding(state, hexKey(-1, 1), 'junction').ok).toBe(true);
-    expect(createMagRail(state, hexKey(-2, 1), hexKey(0, 1)).ok).toBe(true);
-    const crossed = findRailPath(p, hexKey(-1, 0), hexKey(-1, 2));
-    expect(crossed.path).not.toBeNull();
-    expect(crossed.path).toContain(hexKey(-1, 1));
-    expect(createMagRail(state, hexKey(-1, 0), hexKey(-1, 2)).ok).toBe(true);
-    expect(p.rails.length).toBe(2);
-  });
-});
-
-describe('Competing hex spatial synergies', () => {
-  it('applies wind turbine wake penalty (-25% per adjacent wind turbine)', () => {
+  it('initializes Radius-10 Terra (331 hexes) with 1 unlocked core sector and 6 expandable outer sectors', () => {
     const state = createInitialCampaignState();
-    const p = state.planets.terra;
-    // Place single wind turbine on ground tile (-1, 0)
-    expect(placeBuilding(state, hexKey(-1, 0), 'wind_turbine').ok).toBe(true);
-    const b1 = p.buildings[p.tiles[hexKey(-1, 0)].buildingId!]!;
-    expect(b1.modifiers.powerSupplyMW).toBeCloseTo(8);
-
-    // Place second adjacent wind turbine at (-2, 0)
-    expect(placeBuilding(state, hexKey(-2, 0), 'wind_turbine').ok).toBe(true);
-    expect(b1.modifiers.powerSupplyMW).toBeCloseTo(6); // -25%
-    const b2 = p.buildings[p.tiles[hexKey(-2, 0)].buildingId!]!;
-    expect(b2.modifiers.powerSupplyMW).toBeCloseTo(6);
+    const terra = state.planets.terra;
+    expect(state.version).toBe(2);
+    expect(Object.keys(terra.tiles).length).toBe(331);
+    const sectors = Object.values(terra.sectors);
+    expect(sectors.length).toBe(7);
+    expect(sectors.filter((s) => s.unlocked).length).toBe(1);
+    expect(terra.sectors.sector_core.unlocked).toBe(true);
+    expect(state.credits).toBeGreaterThanOrEqual(200);
+    expect(state.orders.some((o) => o.code === 'WO-001')).toBe(true);
   });
 
-  it('triggers overheat at heat >= 3 and cools via radiator + water', () => {
+  it('blocks building in locked sectors until unlocked with ERP Credits', () => {
     const state = createInitialCampaignState();
-    state.unlockedTechs.push('resonance_tech', 'solar_thermal');
-    state.stockpile.iron_ingot = 500;
-    state.stockpile.copper_ingot = 500;
-    state.stockpile.glass = 500;
-    state.stockpile.circuit = 500;
-    state.stockpile.coil = 500;
+    const terra = state.planets.terra;
+    // Find a ground tile in sector_e (locked)
+    const lockedTile = Object.values(terra.tiles).find(
+      (t) => t.sectorId === 'sector_e' && t.terrain === 'ground' && !t.ore
+    );
+    expect(lockedTile).toBeDefined();
+    if (!lockedTile) return;
 
-    const p = state.planets.terra;
-    // Place center smelter at (-2, -2) away from water
-    // Make sure (-2,-2), (-3,-2), (-2,-3) are ground
-    p.tiles[hexKey(-2, -2)].terrain = 'ground';
-    p.tiles[hexKey(-3, -2)].terrain = 'ground';
-    p.tiles[hexKey(-1, -3)].terrain = 'ground';
-    p.tiles[hexKey(-2, -3)].terrain = 'ground';
-    p.tiles[hexKey(-1, -2)].terrain = 'ground'; // currently water on terra, force ground first
-    p.tiles[hexKey(-1, -1)].terrain = 'ground';
-    p.tiles[hexKey(-2, -1)].terrain = 'ground';
-    p.tiles[hexKey(-3, -1)].terrain = 'ground';
+    const blocked = placeBuilding(state, lockedTile.key, 'wind_turbine', 0);
+    expect(blocked.ok).toBe(false);
 
-    expect(placeBuilding(state, hexKey(-2, -2), 'smelter').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(-3, -2), 'smelter').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(-2, -3), 'beacon').ok).toBe(true);
+    // Give enough CR and unlock sector_e
+    state.credits += 500;
+    const unlockRes = unlockSector(state, 'sector_e');
+    expect(unlockRes.ok).toBe(true);
+    expect(terra.sectors.sector_e.unlocked).toBe(true);
 
-    const center = p.buildings[p.tiles[hexKey(-2, -2)].buildingId!]!;
-    // Base 1 + adjacent smelter 1 + adjacent beacon 1 = 3 => OVERHEATED!
-    expect(center.modifiers.heat).toBe(3);
-    expect(center.modifiers.overheated).toBe(true);
-    expect(center.modifiers.speedMult).toBeCloseTo(1.5 * 0.7); // +50% beacon * 0.7 overheat
-
-    // Place a radiator at (-1, -2) next to water (0, -2) => cools by -3!
-    p.tiles[hexKey(0, -2)].terrain = 'water';
-    expect(placeBuilding(state, hexKey(-1, -2), 'radiator').ok).toBe(true);
-    expect(center.modifiers.heat).toBe(0);
-    expect(center.modifiers.overheated).toBe(false);
-    expect(center.modifiers.speedMult).toBeCloseTo(1.5);
+    const allowed = placeBuilding(state, lockedTile.key, 'wind_turbine', 0);
+    expect(allowed.ok).toBe(true);
   });
 
-  it('gives 100% resource refund when demolishing a building', () => {
+  it('transports items across L0 -> Vertical Lift (up) -> L1 Sky-Belt -> Vertical Lift (down) -> Dispatch Dock to auto-complete WO-001', () => {
     const state = createInitialCampaignState();
-    const beforeIron = state.stockpile.iron_ingot ?? 0;
-    const beforeCopper = state.stockpile.copper_ingot ?? 0;
+    const res = loadDemoStarterFactory(state);
+    expect(res.ok).toBe(true);
 
-    expect(placeBuilding(state, hexKey(-1, 0), 'smelter').ok).toBe(true);
-    expect(state.stockpile.iron_ingot).toBe(beforeIron - (BUILDINGS.smelter.cost.iron_ingot ?? 0));
+    const wo = state.orders.find((o) => o.code === 'WO-001');
+    expect(wo).toBeDefined();
 
-    expect(demolishAt(state, hexKey(-1, 0)).ok).toBe(true);
-    expect(state.stockpile.iron_ingot).toBe(beforeIron);
-    expect(state.stockpile.copper_ingot).toBe(beforeCopper);
+    // Run simulation for 45 seconds (at 0.1s ticks)
+    for (let i = 0; i < 450; i++) {
+      stepSimulation(state, 0.1);
+    }
+
+    // Iron ingots should have flowed over the L1 sky-belt into dispatch_dock and fulfilled WO-001!
+    expect(state.totalProduced.iron_ingot ?? 0).toBeGreaterThanOrEqual(20);
+    expect(state.orderHistory.some((h) => h.code === 'WO-001' && h.outcome === 'completed')).toBe(true);
+    expect(state.credits).toBeGreaterThan(200);
   });
-});
 
-describe('End-to-end DSP production, tech unlock & Dyson loop', () => {
-  it('runs Miner -> Smelter -> Assembler -> Lab -> Blue Matrix -> Tech Unlock -> Dyson -> White Matrix', () => {
+  it('supports drag-painting L0/L1 belts, toggling lift direction, and in-place Mk.I -> Mk.II upgrades', () => {
     const state = createInitialCampaignState();
-    const p = state.planets.terra;
-    state.stockpile.iron_ingot = 600;
-    state.stockpile.copper_ingot = 600;
-    state.stockpile.glass = 400;
-    state.stockpile.circuit = 400;
-    state.stockpile.coil = 400;
+    addStockpile(state.stockpile, { iron_ingot: 50, gear: 30, circuit: 30 });
 
-    // Power supply so ratio stays 1.0
-    expect(placeBuilding(state, hexKey(-3, 1), 'wind_turbine').ok).toBe(true); // wind tile +50%
-    expect(placeBuilding(state, hexKey(2, -4), 'wind_turbine').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(2, 0), 'power_pylon').ok).toBe(true);
+    // Place a smelter at (1,-1) and upgrade it to Mk.II
+    expect(placeBuilding(state, '1,-1', 'smelter', 0).ok).toBe(true);
+    const terra = state.planets.terra;
+    const sid = terra.tiles['1,-1'].buildingId!;
+    const multBefore = terra.buildings[sid].modifiers.speedMult;
 
-    // Directly adjacent chain around iron (1,0) & copper (-1,1)
-    expect(placeBuilding(state, hexKey(1, 0), 'miner').ok).toBe(true); // iron miner
-    expect(placeBuilding(state, hexKey(2, -1), 'miner').ok).toBe(true); // iron miner
-    expect(placeBuilding(state, hexKey(-1, 1), 'miner').ok).toBe(true); // copper miner
+    expect(upgradeAt(state, '1,-1', 0).ok).toBe(true);
+    expect(terra.buildings[sid].tier).toBe(2);
+    expect(terra.buildings[sid].modifiers.speedMult).toBeGreaterThan(multBefore);
 
-    // Smelters
-    expect(placeBuilding(state, hexKey(1, -1), 'smelter').ok).toBe(true); // iron ingot
-    const smIronId = p.tiles[hexKey(1, -1)].buildingId!;
-    setBuildingRecipe(state, smIronId, 'iron_ingot');
+    // Paint an L1 sky-belt stroke right over the smelter!
+    const stroke = paintBeltStroke(state, '1,-1', '-2,-1', 1);
+    expect(stroke.placed).toBe(3);
+    expect(terra.beltsL1['1,-1']).toBeDefined();
+    expect(terra.beltsL1['1,-1'].tier).toBe(1);
 
-    expect(placeBuilding(state, hexKey(1, 1), 'smelter').ok).toBe(true); // magnet
-    const smMagId = p.tiles[hexKey(1, 1)].buildingId!;
-    setBuildingRecipe(state, smMagId, 'magnet');
+    // Upgrade the L1 belt in place
+    expect(upgradeAt(state, '1,-1', 1).ok).toBe(true);
+    expect(terra.beltsL1['1,-1'].tier).toBe(2);
 
-    expect(placeBuilding(state, hexKey(-1, 0), 'smelter').ok).toBe(true); // copper ingot
-    const smCuId = p.tiles[hexKey(-1, 0)].buildingId!;
-    setBuildingRecipe(state, smCuId, 'copper_ingot');
+    // Place vertical lift and toggle direction
+    expect(placeBuilding(state, '2,-2', 'vertical_lift', 0).ok).toBe(true);
+    const lid = terra.tiles['2,-2'].buildingId!;
+    expect(terra.buildings[lid].liftDirection).toBe('up');
+    expect(toggleLiftDirection(state, lid).ok).toBe(true);
+    expect(terra.buildings[lid].liftDirection).toBe('down');
+  });
 
-    // Give starter assemblers & labs direct rail/adjacency links
-    expect(placeBuilding(state, hexKey(0, -1), 'assembler').ok).toBe(true); // circuit
-    const asmCircId = p.tiles[hexKey(0, -1)].buildingId!;
-    setBuildingRecipe(state, asmCircId, 'circuit');
+  it('enforces geothermal placement on rift only and QC station boosts quality to 99%', () => {
+    const state = createInitialCampaignState();
+    state.unlockedTechs.push('solar_thermal');
+    addStockpile(state.stockpile, { iron_ingot: 80, copper_ingot: 40, circuit: 40, glass: 40, gear: 30, titanium_ingot: 20 });
 
-    expect(placeBuilding(state, hexKey(-2, 0), 'assembler').ok).toBe(true); // coil
-    const asmCoilId = p.tiles[hexKey(-2, 0)].buildingId!;
-    setBuildingRecipe(state, asmCoilId, 'coil');
-    // Rail magnets from (1,1) to (-2,0) around core via (0,1)->(-1,1)? No, just supply magnet via direct placement:
-    p.buildings[asmCoilId].inputBuffer.magnet = 20;
-    p.buildings[asmCoilId].inputBuffer.copper_ingot = 20;
-
-    // Matrix Lab adjacent to circuit & coil? Put lab at (-1,-1) and rail/seed inputs
-    expect(placeBuilding(state, hexKey(-1, -1), 'lab').ok).toBe(true);
-    const labId = p.tiles[hexKey(-1, -1)].buildingId!;
-    setBuildingRecipe(state, labId, 'blue_matrix');
-    // (-2,0) and (-1,-1) are directly adjacent (distance 1), so coil auto-transfers with zero rail!
-    expect(createMagRail(state, hexKey(-2, 0), hexKey(-1, -1)).ok).toBe(false);
-
-    // Select fluid_chem tech (15 blue_matrix)
-    expect(selectActiveTech(state, 'fluid_chem').ok).toBe(true);
-
-    for (let i = 0; i < 400; i++) {
-      stepSimulation(state, 0.2);
+    // Find a rift tile in core sector
+    const terra = state.planets.terra;
+    const riftTile = Object.values(terra.tiles).find(
+      (t) => t.sectorId === 'sector_core' && t.terrain === 'rift'
+    );
+    expect(riftTile).toBeDefined();
+    if (riftTile) {
+      expect(placeBuilding(state, riftTile.key, 'smelter', 0).ok).toBe(false);
+      expect(placeBuilding(state, riftTile.key, 'geothermal_gen', 0).ok).toBe(true);
     }
 
-    expect(state.totalProduced.blue_matrix ?? 0).toBeGreaterThanOrEqual(TECHS.fluid_chem.cost.blue_matrix!);
-    expect(state.unlockedTechs).toContain('fluid_chem');
+    // Place a smelter and a QC station within radius 2
+    expect(placeBuilding(state, '1,-1', 'smelter', 0).ok).toBe(true);
+    const sid = terra.tiles['1,-1'].buildingId!;
+    expect(terra.buildings[sid].modifiers.qualityScore).toBeLessThan(0.95);
 
-    // Now jump to Dyson swarm & shell test
-    state.unlockedTechs.push('solar_thermal', 'resonance_tech', 'interstellar', 'dyson_swarm', 'dyson_shell');
-    state.stockpile.titanium_ingot = 500;
-    state.stockpile.titanium_alloy = 500;
-    state.stockpile.processor = 500;
-    state.stockpile.graphene = 500;
-    state.stockpile.glass = 500;
-    recomputePlanetFields(p, state);
+    expect(placeBuilding(state, '0,-1', 'qc_station', 0).ok).toBe(true);
+    expect(terra.buildings[sid].modifiers.hasQC).toBe(true);
+    expect(terra.buildings[sid].modifiers.qualityScore).toBeGreaterThanOrEqual(0.99);
+  });
 
-    // Rail Ejector launches Solar Sails -> raises Dyson powerMW
-    expect(placeBuilding(state, hexKey(4, 0), 'power_pylon').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(6, 0), 'solar_panel').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(5, 0), 'rail_ejector').ok).toBe(true);
-    const ej = p.buildings[p.tiles[hexKey(5, 0)].buildingId!]!;
-    ej.inputBuffer.solar_sail = 40;
-
-    for (let i = 0; i < 200; i++) {
-      stepSimulation(state, 0.2);
+  it('supports ERP manual delivery from stockpile and emergency procurement', () => {
+    const state = createInitialCampaignState();
+    const wo = state.orders.find((o) => o.code === 'WO-001')!;
+    expect(wo.status).toBe('active');
+    const availableOrder = state.orders.find((o) => o.status === 'available');
+    if (availableOrder) {
+      expect(acceptOrder(state, availableOrder.id).ok).toBe(true);
+      expect(availableOrder.status).toBe('active');
     }
-    expect(state.dyson.sailsLaunched).toBeGreaterThan(20);
-    expect(state.dyson.totalPowerMW).toBeGreaterThan(15);
+    addStockpile(state.stockpile, { iron_ingot: 25 });
+    const deliverRes = deliverOrderFromStockpile(state, wo.id);
+    expect(deliverRes.ok).toBe(true);
+    expect(state.orderHistory.some((h) => h.code === 'WO-001')).toBe(true);
 
-    // Rocket Silo raises Dyson power above 30 MW so Ray Receiver Photon mode produces Antimatter!
-    expect(placeBuilding(state, hexKey(-4, -1), 'solar_panel').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(-5, 1), 'solar_panel').ok).toBe(true);
-    expect(placeBuilding(state, hexKey(4, 1), 'rocket_silo').ok).toBe(true);
-    const silo = p.buildings[p.tiles[hexKey(4, 1)].buildingId!]!;
-    silo.inputBuffer.carrier_rocket = 5;
+    const creditsBefore = state.credits;
+    const ironBefore = state.stockpile.iron_ingot ?? 0;
+    const buyRes = emergencyBuyItem(state, 'iron_ingot', 5);
+    expect(buyRes.ok).toBe(true);
+    expect(state.credits).toBeLessThan(creditsBefore);
+    expect(state.stockpile.iron_ingot).toBe(ironBefore + 5);
+  });
 
-    for (let i = 0; i < 160; i++) {
-      stepSimulation(state, 0.2);
+  it('computes accurate multi-level BOM trees for ERP Recipe Encyclopedia', () => {
+    const tree = buildBomTree('circuit', 30); // 30 circuits/min
+    expect(tree.item).toBe('circuit');
+    expect(tree.recipe?.id).toBe('circuit');
+    expect(tree.machinesNeeded).toBeGreaterThan(0);
+    expect(tree.children.length).toBe(2); // iron_ingot + copper_ingot
+    expect(tree.children[0].children.length).toBe(1); // ore leaf
+  });
+
+  it('refunds 100% of building and belt costs on demolish (active layer first)', () => {
+    const state = createInitialCampaignState();
+    const initialIron = state.stockpile.iron_ingot ?? 0;
+    expect(placeBuilding(state, '1,-1', 'smelter', 0).ok).toBe(true);
+    expect(placeBeltTile(state, '1,-1', 1, 0).ok).toBe(true);
+
+    // Demolishing on layer 1 removes only the L1 belt first!
+    expect(demolishAt(state, '1,-1', 1).ok).toBe(true);
+    expect(state.planets.terra.beltsL1['1,-1']).toBeUndefined();
+    expect(state.planets.terra.tiles['1,-1'].buildingId).not.toBeNull();
+
+    // Demolishing on layer 0 removes the smelter and restores iron_ingot exactly
+    expect(demolishAt(state, '1,-1', 0).ok).toBe(true);
+    expect(state.stockpile.iron_ingot).toBe(initialIron);
+    expect(BUILDINGS.smelter.cost.iron_ingot).toBeGreaterThan(0);
+  });
+
+  it('encodes, checksums, and decodes Save Codes round-trip and migrates v1 saves safely', async () => {
+    const state = createInitialCampaignState();
+    state.credits = 777;
+    const code = await encodeSaveCode(state);
+    expect(code.startsWith('HHX2Z:') || code.startsWith('HHX2J:')).toBe(true);
+
+    const decoded = await decodeSaveCode(code);
+    expect(decoded.error).toBeUndefined();
+    expect(decoded.state).not.toBeNull();
+    expect(decoded.state?.credits).toBe(777);
+    expect(decoded.state?.version).toBe(2);
+
+    // Legacy v1 migration produces valid v2 state with bonus credits
+    const v1Migrated = migrateToV2({ version: 1, stockpile: { iron_ingot: 120 } });
+    expect(v1Migrated).not.toBeNull();
+    expect(v1Migrated?.version).toBe(2);
+    expect(v1Migrated?.credits).toBe(350);
+    expect(v1Migrated?.stockpile.iron_ingot).toBeGreaterThanOrEqual(120);
+  });
+
+  it('runs a sky-weave challenge map cleanly', () => {
+    const ch = createChallengeState('ch_sky_weave');
+    expect(ch.mode).toBe('challenge');
+    expect(ch.challenge?.challengeId).toBe('ch_sky_weave');
+    const p = ch.planets[ch.activePlanetId];
+    const oreTile = Object.values(p.tiles).find((t) => t.ore === 'iron_ore' && !t.buildingId);
+    expect(oreTile).toBeDefined();
+    if (oreTile) {
+      expect(placeBuilding(ch, oreTile.key, 'miner', 0).ok).toBe(true);
     }
-    expect(state.dyson.rocketsLaunched).toBe(5);
-    expect(state.dyson.totalPowerMW).toBeGreaterThan(60);
-
-    // Ray receiver in photon mode produces antimatter
-    expect(placeBuilding(state, hexKey(5, -1), 'ray_receiver').ok).toBe(true);
-    const rrId = p.tiles[hexKey(5, -1)].buildingId!;
-    expect(toggleRayReceiverMode(state, rrId).ok).toBe(true);
-
-    // Step until antimatter is produced
-    for (let i = 0; i < 100; i++) {
-      stepSimulation(state, 0.2);
+    const groundTile = Object.values(p.tiles).find(
+      (t) => t.terrain === 'ground' && !t.ore && !t.buildingId
+    );
+    expect(groundTile).toBeDefined();
+    if (groundTile) {
+      expect(placeBuilding(ch, groundTile.key, 'smelter', 0).ok).toBe(true);
+      const sid = p.tiles[groundTile.key].buildingId!;
+      setBuildingRecipe(ch, sid, 'iron_ingot');
     }
-    expect(state.totalProduced.antimatter ?? 0).toBeGreaterThanOrEqual(1);
-
-    // Lab crafts white_matrix
-    setBuildingRecipe(state, labId, 'white_matrix');
-    p.buildings[labId].inputBuffer = {
-      blue_matrix: 5,
-      red_matrix: 5,
-      yellow_matrix: 5,
-      green_matrix: 5,
-      antimatter: 5,
-    };
-    for (let i = 0; i < 50; i++) {
-      stepSimulation(state, 0.2);
-    }
-    expect(state.totalProduced.white_matrix ?? 0).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < 60; i++) stepSimulation(ch, 0.1);
+    expect(ch.simTime).toBeGreaterThan(5);
   });
 });
