@@ -28,7 +28,7 @@
   <img src="https://img.shields.io/badge/Tests-Vitest_Passing-34D399?style=flat-square&logo=vitest&logoColor=080D16" alt="Vitest" />
 </p>
 
-<img src="./docs/assets/cute-dyson-drone.gif" alt="Hexy — Autonomous Dyson Drone" width="600" />
+<img src="./docs/assets/cute-dyson-drone-zh.gif" alt="Hexy — Autonomous Dyson Drone" width="600" />
 
 </div>
 
@@ -42,9 +42,9 @@ Inspired by **Dyson Sphere Program**, **Mini Motorways**, **Civilization VI**, a
 > Expand across canyon rifts with non-crossing Mag-Rails, balance resonance heat against cryo cooling, colonize specialized planets, and wrap your central star in a live 3D Dyson Sphere.
 
 <div align="center">
-  <img src="./docs/assets/gameplay-preview.png" alt="HeliosHex Live Gameplay" width="92%" />
+  <img src="./docs/assets/gameplay-preview-v2.png" alt="HeliosHex Live Gameplay" width="92%" />
   <br />
-  <sub>Real-time Canvas 2D gameplay — Terra starter factory running at 60 FPS with power telemetry & Dyson orbital preview.</sub>
+  <sub>Real-time Canvas 2D gameplay — Terra starter factory running at 60 FPS with ore/recipe micro-labels, adjacency couplers & live telemetry.</sub>
 </div>
 
 ---
@@ -52,7 +52,7 @@ Inspired by **Dyson Sphere Program**, **Mini Motorways**, **Civilization VI**, a
 ## 🧩 Core Mechanics at a Glance
 
 <div align="center">
-  <img src="./docs/assets/demo-hex-flow.gif" alt="Zero-Belt Adjacency & Mag-Rail Demo" width="720" />
+  <img src="./docs/assets/demo-hex-flow-zh.gif" alt="Zero-Belt Adjacency & Mag-Rail Demo" width="720" />
 </div>
 
 <br />
@@ -96,7 +96,7 @@ Inspired by **Dyson Sphere Program**, **Mini Motorways**, **Civilization VI**, a
 </table>
 
 <div align="center">
-  <img src="./docs/assets/synergy-mechanics.gif" alt="Competing Spatial Synergy Rules" width="760" />
+  <img src="./docs/assets/synergy-mechanics-zh.gif" alt="Competing Spatial Synergy Rules" width="760" />
 </div>
 
 ---

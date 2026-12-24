@@ -26,7 +26,7 @@
   <img src="https://img.shields.io/badge/Tests-Vitest_Passing-34D399?style=flat-square&logo=vitest&logoColor=080D16" alt="Vitest" />
 </p>
 
-<img src="./docs/assets/cute-dyson-drone.gif" alt="小六角无人机 Hexy 运送太阳帆" width="600" />
+<img src="./docs/assets/cute-dyson-drone-zh.gif" alt="小六角无人机运送太阳帆" width="600" />
 
 </div>
 
@@ -42,9 +42,9 @@
 > 用不可随意交叉的定向磁轨跨越裂谷，在增幅共振与热负荷散热间寻找平衡，开拓特化行星，亲手把恒星包裹在旋转的 3D 戴森壳层之中。
 
 <div align="center">
-  <img src="./docs/assets/gameplay-preview.png" alt="HeliosHex 实机运行截图" width="92%" />
+  <img src="./docs/assets/gameplay-preview-v2.png" alt="HeliosHex 实机运行截图" width="92%" />
   <br />
-  <sub>60 FPS 高清 Canvas 2D 实机画面 — 母星苍蓝摇篮示范产线、实时电网遥测与戴森轨道预览。</sub>
+  <sub>60 FPS 高清 Canvas 2D 实机画面 — 母星苍蓝摇篮示范产线、矿脉与配方微标、邻接光桥及实时遥测。</sub>
 </div>
 
 ---
@@ -52,7 +52,7 @@
 ## 🧩 核心机制一览
 
 <div align="center">
-  <img src="./docs/assets/demo-hex-flow.gif" alt="零传送带邻接流转与定向磁轨动画演示" width="720" />
+  <img src="./docs/assets/demo-hex-flow-zh.gif" alt="零传送带邻接流转与定向磁轨动画演示" width="720" />
 </div>
 
 <br />
@@ -96,7 +96,7 @@
 </table>
 
 <div align="center">
-  <img src="./docs/assets/synergy-mechanics.gif" alt="三大空间协同机制动态图解" width="760" />
+  <img src="./docs/assets/synergy-mechanics-zh.gif" alt="三大空间协同机制动态图解" width="760" />
 </div>
 
 ---
